@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "groundml"
-version = "0.3.0"
+version = "0.3.1"
 description = "GroundML: Baugrund aus Maschinendaten der TBM, auf Orange Data Mining (Ground Family)"
 readme = "README.md"
 license = "AGPL-3.0-or-later"

@@ -40,6 +40,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--port", type=int, default=8700)
     s.add_argument("--host", default="127.0.0.1")
     s.add_argument("--arbeit", help="Arbeitsordner (Standard: GROUNDML_ARBEIT oder ./arbeit)")
+    s.add_argument("--kein-browser", action="store_true", help="den Browser nicht selbst oeffnen")
     args = ap.parse_args(argv)
 
     if args.befehl == "lernen":
@@ -66,6 +67,12 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.befehl == "server":
         from .server import starten
+        if not args.kein_browser:                       # wie GroundModel: die Seite oeffnet sich selbst
+            import threading
+            import webbrowser
+            adresse = f"http://{'127.0.0.1' if args.host in ('0.0.0.0', '::', '') else args.host}:{args.port}/"
+            print(f"GroundML: {adresse}")
+            threading.Timer(1.5, webbrowser.open, args=(adresse,)).start()
         starten(port=args.port, host=args.host, arbeit=args.arbeit)
         return 0
     if args.befehl == "woerterbuch":

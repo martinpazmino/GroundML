@@ -17,9 +17,12 @@ runs the fixed method of [02](02_method_from_the_vault.md) through the core, so 
 grouping or a leakage check. The Orange add-on ([03](03_orange.md)) stays for free exploration on the desktop.
 
 ```bash
-python -m groundml server                       # http://127.0.0.1:8700, workspace GROUNDML_ARBEIT or ./arbeit
-python -m groundml server --port 8700 --arbeit <ordner>
+python -m groundml server                       # http://127.0.0.1:8700, opens the browser; workspace GROUNDML_ARBEIT or ./arbeit
+python -m groundml server --port 8700 --arbeit <ordner> --kein-browser
 ```
+
+On Windows `start.bat` does the same with a double click (creates `.venv` on the first start, installs
+`requirements.txt` with the exact versions of `constraints.txt` where they fit, registers the Orange add-on).
 
 ## 1 Layout
 

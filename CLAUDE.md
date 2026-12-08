@@ -45,7 +45,8 @@ GroundTunnel + GroundML; the method comes from the thesis vault (docs/02).
   (conformal, AOA, agreement by distance), `lernen.py` (whole run + package), `p00.py` (synthetic package).
 - Orange: `groundml/widgets` (Ground-Paket, Ground-Bewertung, Ground-Vorhersage), `groundml/workflows/*.ows`; entry
   points in `pyproject.toml`; `pip install -e .` registers the add-on.
-- Page (ML12): `python -m groundml server [--port 8700 --arbeit <dir>]`; `groundml/arbeitsplatz.py` (packages, runs in a
+- Page (ML12): `python -m groundml server [--port 8700 --arbeit <dir> --kein-browser]` (Windows: `start.bat`; in cloud
+  sessions always `--kein-browser`, `pkill -f` in a separate command); `groundml/arbeitsplatz.py` (packages, runs in a
   thread with steps, ZIP/CSV out), `groundml/server.py` (FastAPI; every `/api` route in docs/06 §5, test), `groundml/web/`
   (`app.js` canvas/toolbox/runs/`?pkg=`, `widgets.js` windows, `diagramme.js` charts, `stil.css`; data only via
   textContent, no library from the network). Tests `tests/test_seite.py`; look at it with Playwright after a change.
