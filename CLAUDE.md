@@ -15,7 +15,8 @@ GroundTunnel + GroundML; the method comes from the thesis vault (docs/02).
 - `docs/03_orange.md`: roles in Orange tables, the widgets, the example workflow, the command line.
 - `docs/04_packages_and_dictionary.md`: packages in and out, the pinned copy of `ground-dict` (ML10), GroundModel
   provenance (ML9).
-- `docs/05_decisions.md`: decisions ML1–ML10.
+- `docs/05_decisions.md`: decisions ML1–ML12.
+- `docs/06_web_page.md`: the page in the style of Orange (layout, widgets, runs, `?pkg=`, every route).
 
 ## Working rules
 - **Rules are checks** (`tests/test_hausregeln.py`): no project data in the repository (ML7), nothing swallowed
@@ -44,6 +45,10 @@ GroundTunnel + GroundML; the method comes from the thesis vault (docs/02).
   (conformal, AOA, agreement by distance), `lernen.py` (whole run + package), `p00.py` (synthetic package).
 - Orange: `groundml/widgets` (Ground-Paket, Ground-Bewertung, Ground-Vorhersage), `groundml/workflows/*.ows`; entry
   points in `pyproject.toml`; `pip install -e .` registers the add-on.
+- Page (ML12): `python -m groundml server [--port 8700 --arbeit <dir>]`; `groundml/arbeitsplatz.py` (packages, runs in a
+  thread with steps, ZIP/CSV out), `groundml/server.py` (FastAPI; every `/api` route in docs/06 §5, test), `groundml/web/`
+  (`app.js` canvas/toolbox/runs/`?pkg=`, `widgets.js` windows, `diagramme.js` charts, `stil.css`; data only via
+  textContent, no library from the network). Tests `tests/test_seite.py`; look at it with Playwright after a change.
 - Tests: `QT_QPA_PLATFORM=offscreen python -m pytest` (CI `.github/workflows/pruefungen.yml`, Python 3.13,
   `constraints.txt`). `tests/test_groundtunnel.py` runs the real handoff when GroundTunnel lies next to this repository
   (or `GROUNDML_GROUNDTUNNEL`) with its dependencies; otherwise it is skipped.

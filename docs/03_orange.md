@@ -22,7 +22,9 @@ change a setting and rerun; a workflow file (`.ows`) documents the analysis. Gro
 - the **widgets** (`groundml/widgets`) are a thin adapter: they call the core and pass Orange tables, learners and
   results. Every Orange widget (Data Table, Confusion Matrix, Scatter Plot, Box Plot, Rank, Nomogram …) works on them.
 
-A rule therefore lives once, in the core; a widget cannot bypass a leakage check or the borehole grouping.
+A rule therefore lives once, in the core; a widget cannot bypass a leakage check or the borehole grouping. The same
+core also runs behind GroundML's own page, which works like Orange in the browser next to GroundModel and
+GroundTunnel ([06](06_web_page.md)).
 
 ## 2 Tables and roles
 

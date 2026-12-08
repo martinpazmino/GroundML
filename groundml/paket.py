@@ -123,15 +123,21 @@ class Paket:
         return [self, *[x for g in self.geerbt for x in g._alle()]]
 
 
+def unsicherer_pfad(name: str) -> bool:
+    """Ein relativer Pfad eines Pakets darf nicht aus dem Paket fuehren: kein absoluter Pfad, kein Backslash, kein
+    '..', kein Laufwerksbuchstabe, nicht leer."""
+    teile = Path(name).parts
+    return (not name or name.startswith(("/", "\\")) or "\\" in name or ".." in teile
+            or bool(re.match(r"^[A-Za-z]:", name)))
+
+
 def _entpacken(zip_pfad: Path, ziel: Path) -> None:
     with zipfile.ZipFile(zip_pfad) as z:
         eintraege = [i for i in z.infolist() if not i.is_dir()]
         if sum(i.file_size for i in eintraege) > MAX_ENTPACKT:
             raise PaketFehler("ZIP entpackt zu gross")
         for i in eintraege:
-            teile = Path(i.filename).parts
-            if (i.filename.startswith(("/", "\\")) or "\\" in i.filename or ".." in teile
-                    or stat.S_ISLNK(i.external_attr >> 16) or re.match(r"^[A-Za-z]:", i.filename)):
+            if unsicherer_pfad(i.filename) or stat.S_ISLNK(i.external_attr >> 16):
                 raise PaketFehler(f"unsicherer Pfad im ZIP: {i.filename!r}")
         for i in eintraege:
             p = ziel / i.filename

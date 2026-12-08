@@ -17,4 +17,5 @@ Up: [README](../README.md)
 | [03 Orange Data Mining](03_orange.md) | tables and roles, the widgets, the example workflow, the command line |
 | [04 Packages and Data Dictionary](04_packages_and_dictionary.md) | the connections to GroundModel and GroundTunnel, the dictionary copy and its versions |
 | [05 Decisions](05_decisions.md) | ML1 … |
+| [06 Web page](06_web_page.md) | the page in the style of Orange: toolbox, canvas, widget windows, runs, `?pkg=`, routes |
 | [Glossary](glossary.md) | German technical terms kept in the English text |

@@ -95,6 +95,37 @@ def rollen(df: pd.DataFrame, thema: str, w: Woerterbuch | None = None, *, klasse
     return Rollen(gewaehlt, klasse, metas, hinweise)
 
 
+def spalten_rollen(df: pd.DataFrame, thema: str, w: Woerterbuch | None = None, *, klasse: str = KLASSE) -> list[dict]:
+    """Jede Spalte mit ihrer Groesse und warum sie Merkmal sein darf oder nicht (fuer die Auswahl der Merkmale in der
+    Seite; dieselben Regeln wie rollen)."""
+    w = w or standard()
+    zeilen = []
+    for c in df.columns:
+        g, zusatz, instanz = w.spalte(c)
+        zahl = pd.api.types.is_numeric_dtype(df[c])
+        if c == klasse:
+            grund = "Klasse (Beobachtung an der Bohrung)"
+        elif c in EIGENE_METAS:
+            grund = "von GroundML: Prüfstand aus GroundModel"
+        elif g is None:
+            grund = "nicht im Wörterbuch"
+        elif thema not in g.themen:
+            grund = f"gehört nicht zum Thema {thema}"
+        elif g.rolle == "schluessel":
+            grund = "Schlüssel: das Modell lernte die Lage statt des Bodens"
+        elif g.rolle not in MERKMAL_ROLLEN:
+            grund = f"Rolle {g.rolle}"
+        elif not zahl:
+            grund = "keine Zahl"
+        else:
+            grund = None
+        zeilen.append({"spalte": c, "groesse": g.id if g else None, "name": g.name if g else None,
+                       "einheit": g.einheit if g else None, "rolle": g.rolle if g else None,
+                       "klasse": g.klasse_in(thema) if g else None, "kennzahl": zusatz, "instanz": instanz,
+                       "merkmal": grund is None, "standard": c in STANDARD_MERKMALE, "grund": grund})
+    return zeilen
+
+
 def _variable_attrs(w: Woerterbuch, name: str, thema: str) -> dict:
     g, zusatz, instanz = w.spalte(name)
     if g is None:

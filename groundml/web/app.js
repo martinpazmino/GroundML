@@ -1,0 +1,508 @@
+"use strict";
+/* GroundML: Seite im Stil von Orange Data Mining (docs/06). Werkzeugkasten links, Canvas aus Knoten (Widgets) und
+   Verbindungen (Kanäle), darunter das Fenster des gewählten Widgets. Gerechnet wird im Server mit dem Kern; die Seite
+   wählt nur aus, was der Kern anbietet. Daten aus Paketen werden nur als Text eingesetzt (textContent), nie als HTML. */
+
+const zustand = {
+  info: null, pakete: [], paket: null, ansicht: null, ansichtFehler: null,
+  einstellungen: { halbbreite: 5, ohne_ungepruefte: false, merkmale: null, lerner: ["lr", "rf"], alpha: 0.2, bootstrap: 500 },
+  lauf: null, ergebnis: null, veraltet: true, auto: false, offen: "paket", positionen: {},
+};
+
+// ---- Widgets und Kanäle (wie der Beispiel-Workflow für Orange, groundml/workflows) --------------------------------
+const KATEGORIEN = [
+  { id: "daten", name: "Daten" }, { id: "auswahl", name: "Auswahl" }, { id: "modell", name: "Modell" },
+  { id: "bewertung", name: "Bewertung" }, { id: "vorhersage", name: "Vorhersage" }, { id: "ausgabe", name: "Ausgabe" },
+];
+const KNOTEN = [
+  { id: "paket", name: "Ground-Paket", kat: "daten", icon: "paket", x: 110, y: 330,
+    zweck: "Paket von GroundTunnel lesen: Bohrungsfenster als Referenz, Ringe als unsicherer Teil" },
+  { id: "tabelle", name: "Datentabelle", kat: "daten", icon: "tabelle", x: 1010, y: 330,
+    zweck: "Vorhersage je Ring als Tabelle, sortierbar, als CSV" },
+  { id: "merkmale", name: "Merkmale", kat: "auswahl", icon: "merkmale", x: 300, y: 210,
+    zweck: "Welche Spalten Merkmal sein dürfen: Rollen aus dem Data Dictionary, Schlüssel und Labels nie" },
+  { id: "lr", name: "Logistische Regression", kat: "modell", icon: "lr", x: 300, y: 75, lerner: true,
+    zweck: "L2, ausgeglichene Klassengewichte, Normalisierung je Fold" },
+  { id: "rf", name: "Random Forest", kat: "modell", icon: "rf", x: 460, y: 75, lerner: true,
+    zweck: "500 Bäume, ausgeglichene Klassengewichte" },
+  { id: "bewertung", name: "Ground-Bewertung", kat: "bewertung", icon: "bewertung", x: 550, y: 210,
+    zweck: "Leave-one-borehole-out, Baselines als Hürde, Intervalle über Bohrungen, Ein-Standardfehler-Regel" },
+  { id: "konfusion", name: "Konfusionsmatrix", kat: "bewertung", icon: "konfusion", x: 780, y: 75,
+    zweck: "Beobachtet gegen vorhergesagt, je Fenster einer Bohrung" },
+  { id: "h09", name: "Zufall gegen Bohrung", kat: "bewertung", icon: "h09", x: 780, y: 210,
+    zweck: "Wie sehr zufällige Splits der Ringe das Ergebnis schönen (H09)" },
+  { id: "vorhersage", name: "Ground-Vorhersage", kat: "vorhersage", icon: "vorhersage", x: 780, y: 350,
+    zweck: "Je Ring: Klasse, konforme Menge, Bereich der Anwendbarkeit" },
+  { id: "ringe", name: "Ringe über Station", kat: "vorhersage", icon: "ringe", x: 1010, y: 110,
+    zweck: "Vorhersage, Längsschnitt und Bohrungen entlang der Achse" },
+  { id: "abstand", name: "Übereinstimmung nach Abstand", kat: "vorhersage", icon: "abstand", x: 1010, y: 220,
+    zweck: "Wie oft die Vorhersage dem Längsschnitt folgt, nach Abstand zur nächsten Bohrung (H12)" },
+  { id: "twin", name: "GroundTwin-Paket", kat: "ausgabe", icon: "twin", x: 1010, y: 440,
+    zweck: "Paket von GroundML (Vorhersage, Bewertung, ganze Kette) für GroundTwin" },
+];
+const VERBINDUNGEN = [
+  ["paket", "merkmale", "Referenz"], ["merkmale", "bewertung", "Referenz"], ["lr", "bewertung", "Lerner"],
+  ["rf", "bewertung", "Lerner"], ["bewertung", "konfusion", "Ergebnisse"], ["bewertung", "h09", "Ergebnisse"],
+  ["bewertung", "vorhersage", "Modell"], ["paket", "vorhersage", "Ringe"], ["vorhersage", "ringe", "Vorhersage"],
+  ["vorhersage", "abstand", "Vorhersage"], ["vorhersage", "tabelle", "Vorhersage"], ["vorhersage", "twin", "Paket"],
+];
+const SCHRITT_KNOTEN = { paket: ["paket"], referenz: ["merkmale"], bewertung: ["lr", "rf", "bewertung", "konfusion"],
+  vorhersage: ["vorhersage", "ringe", "abstand", "tabelle"], h09: ["h09"], ausgabe: ["twin"] };
+const SCHRITT_TEXT = { paket: "Paket lesen", referenz: "Referenz und Merkmale", bewertung: "Bewertung (leave-one-borehole-out)",
+  vorhersage: "Vorhersage je Ring", h09: "Zufall gegen Bohrung (H09)", ausgabe: "Paket schreiben" };
+const SYMBOLE = {
+  paket: "M4 8l8-4 8 4v8l-8 4-8-4z M4 8l8 4 8-4 M12 12v8",
+  merkmale: "M4 6h2 M9 6h11 M4 12h2 M9 12h11 M4 18h2 M9 18h11",
+  lr: "M3 19h18 M3 19V5 M5 17c5 0 5-10 10-10h5",
+  rf: "M7 3l-4 8h8z M7 11v7 M17 6l-4 8h8z M17 14v5",
+  bewertung: "M12 4v16 M7 20h10 M5 8h14 M5 8l-2.5 5h5z M19 8l-2.5 5h5z",
+  konfusion: "M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z",
+  h09: "M3 7h4l9 10h5 M3 17h4l3-3.5 M14 10l2-3h5 M18 4l3 3-3 3 M18 14l3 3-3 3",
+  vorhersage: "M3 18l6-6 4 4 7-8 M15 8h5v5",
+  ringe: "M2 12h20 M6 7v10 M10 7v10 M14 7v10 M18 7v10",
+  abstand: "M5 20V7 M10 20v-9 M15 20v-6 M20 20v-3",
+  tabelle: "M4 5h16v14H4z M4 10h16 M4 15h16 M10 5v14",
+  twin: "M14 4h6v6 M20 4l-9 9 M18 14v6H4V6h6",
+};
+
+// ---- Hilfen ---------------------------------------------------------------------------------------------------------
+const $ = (id) => document.getElementById(id);
+function el(tag, attr = {}, ...kinder) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attr)) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "text") e.textContent = v;
+    else if (k === "klasse") e.className = v;
+    else if (k === "stil") e.setAttribute("style", v);
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kinder.flat()) if (k !== null && k !== undefined && k !== false) e.append(k);
+  return e;
+}
+const SVGNS = "http://www.w3.org/2000/svg";
+function svg(tag, attr = {}, ...kinder) {
+  const e = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attr)) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "text") e.textContent = v;
+    else if (k === "klasse") e.setAttribute("class", v);
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v);
+  }
+  for (const k of kinder.flat()) if (k !== null && k !== undefined && k !== false) e.append(k);
+  return e;
+}
+function symbol(name, klasse = "") {
+  return svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true", klasse },
+    svg("path", { d: SYMBOLE[name], fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round" }));
+}
+function farbe(varName) { return getComputedStyle(document.documentElement).getPropertyValue(varName).trim(); }
+function klassenFarbe(name, klassen) {
+  if (name === "gemischt") return farbe("--c-gemischt");
+  const echte = (klassen || []).filter((k) => k !== "gemischt");
+  const i = echte.indexOf(name);
+  return i >= 0 && i < 6 ? farbe(`--c${i + 1}`) : farbe("--c-gemischt");
+}
+const zahl = (x, n = 2) => (x === null || x === undefined || Number.isNaN(x) ? "–" : Number(x).toFixed(n));
+const prozent = (x, n = 0) => (x === null || x === undefined ? "–" : `${(100 * x).toFixed(n)} %`);
+function speichernLokal(k, v) { try { localStorage.setItem("groundml." + k, JSON.stringify(v)); } catch (e) { console.warn("localStorage", e); } }
+function ladenLokal(k, standard) {
+  try { const v = localStorage.getItem("groundml." + k); return v === null ? standard : JSON.parse(v); }
+  catch (e) { console.warn("localStorage", e); return standard; }
+}
+
+async function api(pfad, optionen = {}) {
+  const r = await fetch(pfad, optionen);
+  const typ = r.headers.get("content-type") || "";
+  const daten = typ.includes("json") ? await r.json() : await r.text();
+  if (!r.ok) {
+    const fehler = new Error((daten && daten.detail) || `${r.status} ${r.statusText}`);
+    fehler.status = r.status;
+    throw fehler;
+  }
+  return daten;
+}
+
+const tooltip = { el: null };
+function tipp(ereignis, inhalt) {
+  const t = $("tooltip");
+  t.textContent = "";
+  t.append(...(Array.isArray(inhalt) ? inhalt : [inhalt]));
+  t.hidden = false;
+  const b = t.getBoundingClientRect();
+  let x = ereignis.clientX + 14, y = ereignis.clientY + 14;
+  if (x + b.width > innerWidth - 8) x = ereignis.clientX - b.width - 14;
+  if (y + b.height > innerHeight - 8) y = ereignis.clientY - b.height - 14;
+  t.style.left = `${Math.max(4, x)}px`;
+  t.style.top = `${Math.max(4, y)}px`;
+}
+function tippWeg() { $("tooltip").hidden = true; }
+function ttZeile(wert, key, linienFarbe) {
+  return el("div", { klasse: "tt-zeile" },
+    linienFarbe ? el("i", { stil: `display:inline-block;width:12px;height:2px;background:${linienFarbe}` }) : null,
+    el("span", { klasse: "tt-wert", text: wert }), el("span", { klasse: "tt-key", text: key }));
+}
+
+function status(text, laeuft = false) {
+  const s = $("status");
+  s.textContent = "";
+  if (laeuft) s.append(el("span", { klasse: "kreisel" }), " ");
+  s.append(text);
+}
+
+// ---- Zustand der Knoten ---------------------------------------------------------------------------------------------
+function sichtbar(k) { return !k.lerner || zustand.einstellungen.lerner.includes(k.id); }
+function knotenZustand(id) {
+  if (!zustand.paket) return id === "paket" ? "" : "leer";
+  if (id === "paket") return zustand.ansichtFehler ? "fehler" : zustand.ansicht && zustand.ansicht.hinweise.length ? "warn" : "ok";
+  if (id === "merkmale" || id === "lr" || id === "rf") return zustand.ansicht ? "ok" : "leer";
+  const lauf = zustand.lauf;
+  if (lauf && (lauf.zustand === "laeuft" || lauf.zustand === "wartet")) {
+    const reihe = lauf.schritte || Object.keys(SCHRITT_KNOTEN);
+    const jetzt = lauf.schritt ? reihe.indexOf(lauf.schritt) : -1;
+    const meiner = reihe.findIndex((s) => (SCHRITT_KNOTEN[s] || []).includes(id));
+    return meiner === jetzt ? "laeuft" : meiner < jetzt ? "ok" : "veraltet";
+  }
+  if (lauf && lauf.zustand === "fehler") return "fehler";
+  if (!zustand.ergebnis) return "veraltet";
+  if (zustand.veraltet) return "veraltet";
+  const b = zustand.ergebnis.bericht;
+  if (id === "bewertung" && !b.gewaehlt) return "warn";
+  if (["vorhersage", "ringe", "abstand", "tabelle", "h09"].includes(id) && !b.gewaehlt) return "leer";
+  return "ok";
+}
+function knotenUnter(id) {
+  const a = zustand.ansicht, e = zustand.ergebnis && !zustand.veraltet ? zustand.ergebnis : null;
+  const b = e && e.bericht;
+  switch (id) {
+    case "paket": return a ? `${a.fenster.filter((f) => f.referenz).length} Fenster · ${a.ringe.anzahl} Ringe` : zustand.paket ? "…" : "kein Paket";
+    case "merkmale": return a ? `${(zustand.einstellungen.merkmale || a.spalten.filter((s) => s.standard).map((s) => s.spalte)).length} Merkmale` : "";
+    case "bewertung": {
+      if (!b) return "";
+      const g = b.bewertung.find((z) => z.gewaehlt);
+      return g ? `★ ${kurz(g.modell)} ${zahl(g.balanced_accuracy)}` : "keins über der Hürde";
+    }
+    case "konfusion": return b ? `${b.fenster} Fenster` : "";
+    case "h09": return b && b.zufall_gegen_bohrung ? `geschönt ${signiert(b.zufall_gegen_bohrung.schoenung.balanced_accuracy)}` : "";
+    case "vorhersage": return b && b.anwendbarkeit ? `${b.anwendbarkeit.ringe_innen}/${b.anwendbarkeit.ringe} anwendbar` : "";
+    case "ringe": return e ? `${e.ringe.length} Ringe` : "";
+    case "abstand": return b && b.uebereinstimmung_nach_abstand ? `${b.uebereinstimmung_nach_abstand.length} Bänder` : "";
+    case "tabelle": return e ? `${e.ringe.length} Zeilen` : "";
+    case "twin": return e ? "ZIP bereit" : "";
+    default: return "";
+  }
+}
+const kurz = (name) => ({ "Logistische Regression (L2)": "LR", "Random Forest": "RF" }[name] || name);
+const signiert = (x) => (x === null || x === undefined ? "–" : `${x >= 0 ? "+" : ""}${x.toFixed(2)}`);
+
+// ---- Canvas ---------------------------------------------------------------------------------------------------------
+const BREITE = 1180, HOEHE = 510, R = 30;
+function position(k) { return zustand.positionen[k.id] || { x: k.x, y: k.y }; }
+function leinwandZeichnen() {
+  const s = $("leinwand");
+  s.textContent = "";
+  s.setAttribute("viewBox", `0 0 ${BREITE} ${HOEHE}`);
+  s.append(svg("defs", {}, svg("pattern", { id: "punkte", width: 20, height: 20, patternUnits: "userSpaceOnUse" },
+    svg("circle", { cx: 1, cy: 1, r: 1, fill: "#2a3039" }))));
+  s.append(svg("rect", { width: BREITE, height: HOEHE, fill: "url(#punkte)" }));
+  const sichtbare = new Map(KNOTEN.filter(sichtbar).map((k) => [k.id, k]));
+  const linien = svg("g", {});
+  for (const [von, nach, kanal] of VERBINDUNGEN) {
+    if (!sichtbare.has(von) || !sichtbare.has(nach)) continue;
+    const a = position(sichtbare.get(von)), b = position(sichtbare.get(nach));
+    const sx = a.x + R, sy = a.y, tx = b.x - R, ty = b.y;
+    const dx = Math.max(40, Math.abs(tx - sx) / 2);
+    const d = `M${sx},${sy} C${sx + dx},${sy} ${tx - dx},${ty} ${tx},${ty}`;
+    const quelle = knotenZustand(von);
+    const klasse = quelle === "ok" || quelle === "warn" ? "verbindung aktiv" : "verbindung leer";
+    linien.append(svg("path", { d, klasse }));
+    const mx = (sx + 3 * (sx + dx) + 3 * (tx - dx) + tx) / 8, my = (sy + 3 * sy + 3 * ty + ty) / 8;
+    linien.append(svg("text", { x: mx, y: my - 5, klasse: "verbindung-text", text: kanal }));
+  }
+  s.append(linien);
+  for (const k of sichtbare.values()) s.append(knotenZeichnen(k));
+}
+function knotenZeichnen(k) {
+  const p = position(k);
+  const z = knotenZustand(k.id);
+  const g = svg("g", { klasse: `knoten ${z} ${zustand.offen === k.id ? "gewaehlt" : ""}`, transform: `translate(${p.x},${p.y})`,
+    tabindex: 0, role: "button", "aria-label": `${k.name}: ${k.zweck}`, style: `--k: var(--k-${k.kat})` });
+  g.append(svg("path", { klasse: "anschluss", d: `M${-R - 6},-14 A16 16 0 0 0 ${-R - 6},14` }));
+  g.append(svg("path", { klasse: "anschluss", d: `M${R + 6},-14 A16 16 0 0 1 ${R + 6},14` }));
+  g.append(svg("circle", { klasse: "kreis", r: R }));
+  g.append(svg("g", { transform: "translate(-13,-13) scale(1.08)" }, svg("path", { klasse: "symbol", d: SYMBOLE[k.icon] })));
+  g.append(svg("text", { klasse: "name", y: R + 16, text: k.name }));
+  const unter = knotenUnter(k.id);
+  if (unter) g.append(svg("text", { klasse: "unter", y: R + 30, text: unter }));
+  const marke = { ok: "✓", warn: "!", fehler: "×", laeuft: "…", veraltet: "·" }[z];
+  if (marke) {
+    g.append(svg("circle", { klasse: "marke-kreis", cx: R * 0.72, cy: -R * 0.72, r: 8 }));
+    g.append(svg("text", { klasse: "marke-text", x: R * 0.72, y: -R * 0.72, text: marke }));
+  }
+  g.append(svg("title", { text: `${k.name} – ${k.zweck}` }));
+  ziehbar(g, k);
+  g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); oeffnen(k.id); } });
+  return g;
+}
+function ziehbar(g, k) {
+  let start = null;
+  g.addEventListener("pointerdown", (e) => {
+    const m = $("leinwand").getScreenCTM().inverse();
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m);
+    start = { p, pos: { ...position(k) }, bewegt: false };
+    g.setPointerCapture(e.pointerId);
+  });
+  g.addEventListener("pointermove", (e) => {
+    if (!start) return;
+    const m = $("leinwand").getScreenCTM().inverse();
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m);
+    const dx = p.x - start.p.x, dy = p.y - start.p.y;
+    if (!start.bewegt && Math.hypot(dx, dy) < 4) return;
+    start.bewegt = true;
+    zustand.positionen[k.id] = { x: Math.min(BREITE - R - 8, Math.max(R + 8, start.pos.x + dx)),
+      y: Math.min(HOEHE - R - 36, Math.max(R + 8, start.pos.y + dy)) };
+    leinwandZeichnen();
+  });
+  g.addEventListener("pointerup", () => {
+    if (!start) return;
+    const bewegt = start.bewegt;
+    start = null;
+    if (bewegt) speichernLokal("positionen.v2", zustand.positionen);
+    else oeffnen(k.id);
+  });
+}
+
+// ---- Werkzeugkasten -------------------------------------------------------------------------------------------------
+function kastenZeichnen() {
+  const nav = $("kasten");
+  nav.textContent = "";
+  const f = ($("filter").value || "").toLowerCase();
+  for (const kat of KATEGORIEN) {
+    const knoten = KNOTEN.filter((k) => k.kat === kat.id && (!f || k.name.toLowerCase().includes(f) || k.zweck.toLowerCase().includes(f)));
+    if (!knoten.length) continue;
+    const box = el("div", { klasse: "kategorie", stil: `--k: var(--k-${kat.id})` },
+      el("div", { klasse: "kategorie-kopf" }, el("i"), kat.name));
+    for (const k of knoten) {
+      const an = sichtbar(k);
+      const b = el("button", { klasse: `werkzeug ${an ? "" : "aus"}`, type: "button", title: k.zweck,
+        "aria-current": zustand.offen === k.id ? "true" : "false", onclick: () => werkzeugKlick(k) },
+        el("span", { klasse: "rund" }, symbol(k.icon)), el("span", { text: k.name }),
+        k.lerner ? el("span", { klasse: "aus-marke", title: an ? "im Workflow" : "nicht im Workflow (Klick nimmt ihn auf)",
+          "aria-label": an ? "im Workflow" : "nicht im Workflow", text: an ? "●" : "○" }) : null);
+      box.append(b);
+    }
+    nav.append(box);
+  }
+}
+function werkzeugKlick(k) {
+  if (k.lerner && !sichtbar(k)) {
+    einstellen({ lerner: [...zustand.einstellungen.lerner, k.id] });
+  }
+  oeffnen(k.id);
+}
+
+// ---- Kopf, Familie, Fenster -----------------------------------------------------------------------------------------
+function laufLeiste() {
+  const l = $("lauf-leiste");
+  l.textContent = "";
+  const p = zustand.pakete.find((x) => x.id === zustand.paket);
+  l.append(el("button", { klasse: "paket-chip", type: "button", title: "Ground-Paket öffnen", onclick: () => oeffnen("paket") },
+    p ? el("span", { text: `◇ ${p.projekt || p.name}` }) : el("span", { klasse: "leise", text: "kein Paket" }),
+    p && p.kette ? el("span", { klasse: "kette", text: p.kette.join(" ← ") }) : null));
+  const laeuft = zustand.lauf && ["laeuft", "wartet"].includes(zustand.lauf.zustand);
+  l.append(el("button", { klasse: `knopf ${zustand.veraltet && !laeuft ? "veraltet" : ""}`, type: "button", disabled: !zustand.paket || laeuft || !zustand.ansicht,
+    title: "Den Workflow mit diesen Einstellungen rechnen (leave-one-borehole-out, Vorhersage je Ring, Paket)", onclick: ausfuehren },
+    laeuft ? el("span", { klasse: "kreisel" }) : "▶", laeuft ? " rechnet …" : " Ausführen"));
+  const auto = el("input", { type: "checkbox", onchange: (e) => { zustand.auto = e.target.checked; speichernLokal("auto", zustand.auto); if (zustand.auto && zustand.veraltet) ausfuehren(); } });
+  auto.checked = zustand.auto;
+  l.append(el("label", { klasse: "auto", title: "Wie »Apply automatically« in Orange: jede Änderung rechnet neu (ein Lauf dauert einige Sekunden)" }, auto, "automatisch"));
+}
+function familie() {
+  const f = $("familie");
+  f.textContent = "";
+  const i = zustand.info || {};
+  f.append(
+    el("a", { klasse: "familie-app", href: i.groundmodel || "http://localhost:8500", target: "_blank", rel: "noopener", title: "GroundModel: Baugrundmodell aus dem Gutachten" },
+      "⛰ ", el("span", { klasse: "familie-name", text: "GroundModel" }), " ↗"),
+    el("a", { klasse: "familie-app", href: i.groundtunnel || "http://localhost:8600", target: "_blank", rel: "noopener", title: "GroundTunnel: Vortrieb je Ring und Station" },
+      "⛏ ", el("span", { klasse: "familie-name", text: "GroundTunnel" }), " ↗"),
+    el("span", { klasse: "familie-app aktiv", title: "Baugrund aus Maschinendaten (diese App)" }, "◆ ", el("span", { klasse: "familie-name", text: "GroundML" })));
+}
+function oeffnen(id) {
+  zustand.offen = id;
+  speichernLokal("offen", id);
+  leinwandZeichnen();
+  kastenZeichnen();
+  fensterZeigen();
+}
+function allesZeichnen() {
+  laufLeiste();
+  leinwandZeichnen();
+  kastenZeichnen();
+  fensterZeigen();
+}
+
+// ---- Pakete, Einstellungen, Läufe -----------------------------------------------------------------------------------
+async function paketeLaden() { zustand.pakete = await api("/api/pakete"); }
+async function paketWaehlen(id) {
+  zustand.paket = id;
+  speichernLokal("paket", id);
+  zustand.ansicht = null; zustand.ansichtFehler = null; zustand.ergebnis = null; zustand.lauf = null; zustand.veraltet = true;
+  allesZeichnen();
+  if (!id) return;
+  await ansichtLaden();
+  const laeufe = await api(`/api/paket/${id}/laeufe`);
+  const letzter = laeufe.find((l) => l.zustand === "fertig");
+  if (letzter) await ergebnisLaden(letzter.id, true);
+  allesZeichnen();
+}
+async function ansichtLaden() {
+  const e = zustand.einstellungen;
+  try {
+    zustand.ansicht = await api(`/api/paket/${zustand.paket}?halbbreite=${e.halbbreite}&ohne_ungepruefte=${e.ohne_ungepruefte}`);
+    zustand.ansichtFehler = null;
+  } catch (err) {
+    zustand.ansicht = null; zustand.ansichtFehler = err.message;
+  }
+}
+async function ergebnisLaden(laufId, einstellungenUebernehmen = false) {
+  const r = await api(`/api/lauf/${laufId}`);
+  zustand.lauf = r.zustand;
+  if (r.zustand.zustand !== "fertig") return;
+  zustand.ergebnis = r;
+  if (einstellungenUebernehmen) {
+    const { paket, ...rest } = r.einstellungen;
+    const vorher = zustand.einstellungen.halbbreite + "|" + zustand.einstellungen.ohne_ungepruefte;
+    zustand.einstellungen = { ...zustand.einstellungen, ...rest };
+    if (vorher !== zustand.einstellungen.halbbreite + "|" + zustand.einstellungen.ohne_ungepruefte) await ansichtLaden();
+  }
+  zustand.veraltet = false;
+}
+async function einstellen(aenderung) {
+  const vorher = { ...zustand.einstellungen };
+  zustand.einstellungen = { ...zustand.einstellungen, ...aenderung };
+  zustand.veraltet = true;
+  speichernLokal("einstellungen", zustand.einstellungen);
+  if (vorher.halbbreite !== zustand.einstellungen.halbbreite || vorher.ohne_ungepruefte !== zustand.einstellungen.ohne_ungepruefte) {
+    await ansichtLaden();
+  }
+  allesZeichnen();
+  if (zustand.auto) ausfuehren();
+}
+async function ausfuehren() {
+  if (!zustand.paket || (zustand.lauf && ["laeuft", "wartet"].includes(zustand.lauf.zustand))) return;
+  const e = zustand.einstellungen;
+  try {
+    zustand.lauf = await api(`/api/paket/${zustand.paket}/lauf`, { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ halbbreite: e.halbbreite, merkmale: e.merkmale, lerner: e.lerner, alpha: e.alpha,
+        bootstrap: e.bootstrap, ohne_ungepruefte: e.ohne_ungepruefte }) });
+  } catch (err) {
+    zustand.lauf = { zustand: "fehler", fehler: err.message };
+    status(`Fehler: ${err.message}`);
+    allesZeichnen();
+    return;
+  }
+  allesZeichnen();
+  beobachten(zustand.lauf.id);
+}
+async function beobachten(id) {
+  const z = await api(`/api/lauf/${id}`).catch((err) => ({ zustand: { zustand: "fehler", fehler: err.message } }));
+  zustand.lauf = z.zustand;
+  if (["laeuft", "wartet"].includes(z.zustand.zustand)) {
+    status(`${SCHRITT_TEXT[z.zustand.schritt] || "wartet"} …`, true);
+    laufLeiste(); leinwandZeichnen();
+    setTimeout(() => beobachten(id), 700);
+    return;
+  }
+  if (z.zustand.zustand === "fertig") {
+    zustand.ergebnis = z;
+    zustand.veraltet = false;
+    status(`Fertig: Lauf ${id} · ${new Date().toLocaleTimeString("de-DE")}`);
+  } else {
+    status(`Fehler im Lauf: ${z.zustand.fehler}`);
+  }
+  allesZeichnen();
+}
+
+// ---- Übergabe aus GroundTunnel (?pkg=): die Seite holt, der Server nie (ML8) -----------------------------------------
+async function uebernehmen(url) {
+  const band = $("uebergabe");
+  band.hidden = false; band.className = "band";
+  band.textContent = "";
+  band.append(el("span", { klasse: "kreisel" }), el("span", { text: ` Paket aus GroundTunnel wird geholt: ${url}` }));
+  const dateien = new Map();
+  async function holen(manifestUrl, praefix, tiefe) {
+    if (tiefe > 6) throw new Error("zu tief geerbt");
+    const r = await fetch(manifestUrl);
+    if (!r.ok) throw new Error(`${manifestUrl}: ${r.status}`);
+    const text = await r.text();
+    dateien.set(praefix + "ground-package.json", new Blob([text], { type: "application/json" }));
+    const m = JSON.parse(text);
+    for (const f of m.files || []) {
+      const rf = await fetch(new URL(f.path, manifestUrl));
+      if (!rf.ok) throw new Error(`${f.path}: ${rf.status}`);
+      dateien.set(praefix + f.path, await rf.blob());
+    }
+    for (const e of m.inherits || []) {
+      if (/^[a-z]+:\/\//.test(e.manifest)) continue;
+      const ordner = e.manifest.includes("/") ? e.manifest.slice(0, e.manifest.lastIndexOf("/") + 1) : "";
+      if (!dateien.has(praefix + e.manifest)) await holen(new URL(e.manifest, manifestUrl).href, praefix + ordner, tiefe + 1);
+    }
+    return m;
+  }
+  try {
+    const m = await holen(url, "", 0);
+    const fd = new FormData();
+    const pfade = [...dateien.keys()];
+    for (const p of pfade) fd.append("dateien", dateien.get(p), p.split("/").pop());
+    fd.append("pfade", JSON.stringify(pfade));
+    fd.append("quelle", url);
+    const p = await api("/api/paket/dateien", { method: "POST", body: fd });
+    band.textContent = "";
+    band.append(el("span", { text: `✓ Paket ${m.project} von ${m.from} übernommen (${pfade.length} Dateien${p.gueltig ? "" : ", ungültig: " + p.befunde.join("; ")}).` }),
+      el("button", { klasse: "knopf klein", type: "button", text: "▶ Ausführen", onclick: () => { band.hidden = true; ausfuehren(); } }),
+      el("button", { klasse: "knopf zweit klein", type: "button", text: "Schließen", onclick: () => { band.hidden = true; } }));
+    history.replaceState(null, "", location.pathname + location.hash);
+    await paketeLaden();
+    await paketWaehlen(p.id);
+  } catch (err) {
+    band.className = "band fehler";
+    band.textContent = `Paket nicht übernommen: ${err.message}. GroundTunnel erreichbar? Sonst das ZIP im Widget Ground-Paket öffnen.`;
+  }
+}
+
+// ---- Start ----------------------------------------------------------------------------------------------------------
+async function start() {
+  zustand.positionen = ladenLokal("positionen.v2", {});
+  zustand.auto = ladenLokal("auto", false);
+  zustand.offen = ladenLokal("offen", "paket");
+  if (!KNOTEN.some((k) => k.id === zustand.offen)) zustand.offen = "paket";
+  zustand.einstellungen = { ...zustand.einstellungen, ...ladenLokal("einstellungen", {}) };
+  $("filter").addEventListener("input", kastenZeichnen);
+  $("positionen").addEventListener("click", (e) => { e.preventDefault(); zustand.positionen = {}; speichernLokal("positionen.v2", {}); leinwandZeichnen(); });
+  try {
+    zustand.info = await api("/api/info");
+  } catch (err) {
+    status(`Server nicht erreichbar: ${err.message}`);
+    return;
+  }
+  $("info").textContent = `GroundML ${zustand.info.version} · ${zustand.info.woerterbuch}`;
+  $("wb").textContent = zustand.info.woerterbuch;
+  $("quellcode").href = zustand.info.quellcode;
+  familie();
+  await paketeLaden();
+  const pkg = new URLSearchParams(location.search).get("pkg");
+  if (pkg) {
+    allesZeichnen();
+    await uebernehmen(pkg);
+  } else {
+    const gemerkt = ladenLokal("paket", null);
+    const id = zustand.pakete.some((p) => p.id === gemerkt) ? gemerkt : (zustand.pakete[0] || {}).id || null;
+    await paketWaehlen(id);
+  }
+  const laufend = zustand.paket ? (await api(`/api/paket/${zustand.paket}/laeufe`)).find((l) => ["laeuft", "wartet"].includes(l.zustand)) : null;
+  if (laufend) beobachten(laufend.id);
+  else status(zustand.paket ? (zustand.veraltet ? "Bereit · noch nicht gerechnet: ▶ Ausführen" : "Bereit") : "Bereit · ein Paket öffnen oder P00 laden");
+}
+document.addEventListener("DOMContentLoaded", start);

@@ -36,6 +36,10 @@ def main(argv: list[str] | None = None) -> int:
     d = unter.add_parser("demo", help="synthetisches Paket P00 schreiben und lernen")
     d.add_argument("--ordner", required=True)
     unter.add_parser("woerterbuch", help="Version des Data Dictionary und Rollen fuer Orange")
+    s = unter.add_parser("server", help="Seite im Stil von Orange starten (http://127.0.0.1:8700)")
+    s.add_argument("--port", type=int, default=8700)
+    s.add_argument("--host", default="127.0.0.1")
+    s.add_argument("--arbeit", help="Arbeitsordner (Standard: GROUNDML_ARBEIT oder ./arbeit)")
     args = ap.parse_args(argv)
 
     if args.befehl == "lernen":
@@ -59,6 +63,10 @@ def main(argv: list[str] | None = None) -> int:
         ordner = Path(args.ordner)
         manifest, _ = paket(ordner / "groundtunnel")
         _ausgabe(ausfuehren(manifest, ordner / "groundml", bootstrap=300))
+        return 0
+    if args.befehl == "server":
+        from .server import starten
+        starten(port=args.port, host=args.host, arbeit=args.arbeit)
         return 0
     if args.befehl == "woerterbuch":
         from .tabellen import MERKMAL_ROLLEN

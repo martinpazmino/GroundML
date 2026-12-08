@@ -54,6 +54,7 @@ handoff is tested (`tests/test_groundtunnel.py`).
 | M1 | Core on Orange: roles from the dictionary, leakage checks, leave-one-borehole-out, baselines, one-SE rule | built |
 | M2 | Confidence per ring: conformal sets, area of applicability, agreement by distance (H12) | built |
 | M3 | Orange add-on: Ground-Paket, Ground-Bewertung, Ground-Vorhersage, example workflow | built |
+| M3b | Web page in the style of Orange (toolbox, canvas, widget windows, runs with progress), `?pkg=` from GroundTunnel ([06](06_web_page.md)) | built |
 | M4 | Nested cross-validation for tuned learners; distance-matched check (NNDM) | next |
 | M5 | Expected bands per class and the deviation check (machine → operation → "unexplained") with GroundTunnel | planned |
 | M6 | Shares of the face (composition) as a regression target; continuous indices where lab values exist | planned |
