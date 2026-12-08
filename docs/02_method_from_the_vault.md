@@ -38,7 +38,8 @@ topic *Observation, Interpretation, Prediction*; H11.
 - **The class must be an observation in its Thema**: `ortsbrust_einheit` is an observation in `bohrungsfenster` and a
   prediction in `ringtabelle`. A label from the Längsschnitt or from clustering the same machine data is circular
   (Zeng 2026, Zhai 2022).
-- A column that is not in the dictionary becomes a meta column, never silently a feature.
+- A column that is not in the dictionary, or whose Größe does not belong to the table's Thema, becomes a meta column
+  with a hint, never silently a feature (dictionary 0.4.0: every column GroundTunnel writes is in its Thema).
 - Scaling and imputation are fitted inside each fold on the training part (Orange preprocessors), never on all data.
 - Features whose formula contains the target leak (SE, FPI, F/p when predicting F; Gunduz 2026). The current task is a
   class, so the indices are allowed; a regression task has to check this (M6).

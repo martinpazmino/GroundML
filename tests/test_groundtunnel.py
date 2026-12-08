@@ -62,6 +62,7 @@ def test_groundml_lernt_und_gibt_weiter(gt_paket, tmp_path):
     assert b["kette"] == ["ground-tunnel", "ground-model"] and b["fenster"] >= 3
     # ungepruefte Bohrung bleibt drin und ist genannt (ML9), sofern ihr Fenster gueltig ist
     assert set(b["ungeprueft"]) <= {"B2"}
+    assert not any("Wörterbuch" in h for h in b["hinweise"]), b["hinweise"]       # Vertrag 0.4: jede Spalte bekannt
     modelle = {z["modell"]: z for z in b["bewertung"]}
     assert "Baseline: Längsschnitt ohne diese Bohrung" in modelle
     assert modelle["Längsschnitt wie gezeichnet (nicht unabhängig)"]["huerde"] is False
