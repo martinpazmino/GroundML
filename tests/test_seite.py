@@ -168,3 +168,17 @@ def test_jede_route_steht_in_docs_06():
     routen = {(m, r.path) for r in app_bauen(WURZEL / "arbeit_test_nicht_angelegt").routes
               for m in getattr(r, "methods", None) or [] if r.path.startswith("/api") and m != "HEAD"}
     assert sorted(f"{m} {p}" for m, p in routen if f"`{m} {p}`" not in text) == []
+
+
+def test_server_startet_ohne_browser_und_start_bat_passt(monkeypatch, capsys):
+    """Windows: start.bat startet dieselbe Seite; --kein-browser oeffnet nichts (Cloud, CI)."""
+    from groundml import __main__ as cli
+    from groundml import server
+    aufrufe = []
+    monkeypatch.setattr(server, "starten", lambda **k: aufrufe.append(k))
+    monkeypatch.setattr("threading.Timer", lambda *a, **k: pytest.fail("Browser trotz --kein-browser"))
+    assert cli.main(["server", "--kein-browser", "--port", "8799", "--arbeit", "x"]) == 0
+    assert aufrufe == [{"port": 8799, "host": "127.0.0.1", "arbeit": "x"}]
+    bat = (WURZEL / "start.bat").read_text("utf-8")
+    assert "-m groundml server --port 8700" in bat and "constraints.txt" in bat
+

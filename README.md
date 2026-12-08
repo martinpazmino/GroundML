@@ -34,6 +34,24 @@ More in [docs/01 GroundML in the Ground Family](docs/01_groundml.md).
   features, learners, evaluation, confusion matrix, H09, prediction, rings over the station, agreement by distance,
   data table, package for GroundTwin); opened from GroundTunnel with `?pkg=` ([docs/06](docs/06_web_page.md)).
 
+## See it locally
+
+**Windows:** double-click `start.bat` in the repository folder. The first start creates `.venv` and installs everything
+(Orange Data Mining included, a few minutes); then the page opens by itself at **http://localhost:8700**. Click
+*P00 laden* in the widget *Ground-Paket*, then **▶ Ausführen**.
+
+**macOS / Linux:**
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt -c constraints.txt    # Python 3.13; with another version, without -c
+python -m groundml server                             # opens http://127.0.0.1:8700 (--kein-browser: it does not)
+```
+
+With the whole family on one machine: GroundModel `start.bat` (8500), GroundTunnel `python -m groundtunnel server`
+(8600), GroundML `start.bat` (8700). In GroundTunnel *Auswertung* → *Weiter in GroundML* opens this page with the
+package; the header switch of every app links the other two.
+
 ## Quick start
 
 ```bash

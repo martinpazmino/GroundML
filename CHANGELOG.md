@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1 – 2026-12-08
+
+- **See it locally:** `start.bat` (Windows, double click: `.venv` on the first start, exact versions where they fit,
+  the Orange add-on registered) and `python -m groundml server` opens the browser by itself (`--kein-browser` does
+  not), like GroundModel. README *See it locally*, with the ports of the whole family.
+
 ## 0.3.0 – 2026-12-08
 
 - **Page in the style of Orange Data Mining** ([docs/06](docs/06_web_page.md), ML12): `python -m groundml server` (port
