@@ -26,6 +26,7 @@ MERKMAL_ROLLEN = {"antwort", "sollwert"}
 KLASSE = "ortsbrust_einheit"
 GRUPPE = "bohrung_id"
 BASELINE = "laengsschnitt_einheit"                       # im Bohrungsfenster; im Ring heisst die Prognose KLASSE
+EIGENE_METAS = {"bohrung_geprueft"}                      # von GroundML angefuegt (Pruefstand aus GroundModel)
 DISKRETE_METAS = {GRUPPE, BASELINE, "naechste_bohrung", "geo_quelle", "anlaufphase", "fenster_id", "bohrung_geprueft"}
 # Normierte Kennzahlen (Vault: Procedure Plan D5.1, D7.2: 3–5 Indizes) und der Stuetzdruck als Kovariate (D5.2)
 STANDARD_MERKMALE = ("tpi_median", "fpi_median", "se_rot_median", "penetration_median", "stuetzdruck_median")
@@ -52,7 +53,8 @@ def rollen(df: pd.DataFrame, thema: str, w: Woerterbuch | None = None, *, klasse
     zulaessig = []
     for c in df.columns:
         g, _, _ = w.spalte(c)
-        if g is not None and g.rolle in MERKMAL_ROLLEN and pd.api.types.is_numeric_dtype(df[c]):
+        if (g is not None and thema in g.themen and g.rolle in MERKMAL_ROLLEN
+                and pd.api.types.is_numeric_dtype(df[c])):
             zulaessig.append(c)
     if merkmale is None:
         gewaehlt = [c for c in STANDARD_MERKMALE if c in zulaessig]
@@ -66,6 +68,7 @@ def rollen(df: pd.DataFrame, thema: str, w: Woerterbuch | None = None, *, klasse
             if c not in zulaessig:
                 g, _, _ = w.spalte(c)
                 grund = ("nicht im Wörterbuch" if g is None else
+                         f"Größe {g.id} gehört nicht zum Thema {thema}" if thema not in g.themen else
                          f"Rolle {g.rolle} (nur antwort oder sollwert sind Merkmale"
                          + ("; ein Schlüssel lässt das Modell die Lage statt des Bodens lernen" if g.rolle == "schluessel"
                             else "") + ")")
@@ -83,9 +86,12 @@ def rollen(df: pd.DataFrame, thema: str, w: Woerterbuch | None = None, *, klasse
             raise LeckageFehler(f"Klasse {klasse} ist im Thema {thema} eine {stufe}, keine Beobachtung: ein Label "
                                 "aus Prognose oder Interpretation wäre zirkulär")
     metas = [c for c in df.columns if c not in gewaehlt and c != klasse]
-    fremd = [c for c in metas if w.spalte(c)[0] is None]
+    fremd = [c for c in metas if w.spalte(c)[0] is None and c not in EIGENE_METAS]
     if fremd:
         hinweise.append(f"nicht im Wörterbuch, nur Meta: {', '.join(fremd)}")
+    ausserhalb = [c for c in metas if (g := w.spalte(c)[0]) is not None and thema not in g.themen]
+    if ausserhalb:
+        hinweise.append(f"nicht im Thema {thema} des Wörterbuchs, nur Meta: {', '.join(ausserhalb)}")
     return Rollen(gewaehlt, klasse, metas, hinweise)
 
 

@@ -22,7 +22,7 @@ from tests.groundtunnel import groundtunnel_ordner
 # --- Woerterbuch ---------------------------------------------------------------------------------------------------
 def test_woerterbuch_version_und_spalten():
     w = standard()
-    assert w.kennung == "ground-dict@0.3"
+    assert w.kennung == "ground-dict@0.4"
     g, zusatz, inst = w.spalte("tpi_median")
     assert (g.id, zusatz, inst, g.rolle) == ("tpi", "median", None, "antwort")
     assert w.spalte("se_rot_iqr")[0].id == "se_rot" and w.spalte("se_rot_iqr")[1] == "iqr"
@@ -37,8 +37,8 @@ def test_woerterbuch_version_und_spalten():
 
 def test_woerterbuch_versionen_passen():
     w = standard()
-    assert w.passt("ground-dict@0.3") and w.passt("ground-dict@0.3.0")
-    assert not w.passt("ground-dict@0.2") and not w.passt("ground-dict@0.4") and not w.passt("x")
+    assert w.passt("ground-dict@0.4") and w.passt("ground-dict@0.4.0")
+    assert not w.passt("ground-dict@0.3") and not w.passt("ground-dict@0.5") and not w.passt("x")
     eins = Woerterbuch({**w.daten, "version": "1.2.0"})
     assert eins.passt("ground-dict@1.1") and eins.passt("ground-dict@1.2") and not eins.passt("ground-dict@1.3")
 
@@ -102,7 +102,20 @@ def test_rollen_aus_dem_woerterbuch(referenz):
     assert "station" in metas and "bohrung_id" in metas and "fenster_id" in metas      # Schluessel nie Merkmal
     assert t.domain["tpi_median"].attributes == {"groesse": "tpi", "klasse": "interpretation", "rolle": "antwort",
                                                   "einheit": "kNm/(mm/U)", "kennzahl": "median"}
-    assert any("nicht im Wörterbuch" in h for h in referenz.hinweise)
+    assert not any("Wörterbuch" in h for h in referenz.hinweise)     # 0.4: jede Spalte steht in ihrem Thema
+
+
+def test_spalten_ausserhalb_des_woerterbuchs_oder_themas(p00_paket):
+    """Eine Spalte ohne Groesse oder mit einer Groesse eines anderen Themas ist nie Merkmal, nur Meta mit Hinweis."""
+    f = p00_paket.tabelle("bohrungsfenster").copy()
+    f["erfunden"] = 1.0
+    f["pressendruck_median"] = 1.0                     # Groesse der TBM-Daten, nicht des Bohrungsfensters
+    r = tb.rollen(f, "bohrungsfenster", klasse=tb.KLASSE, merkmale="alle")
+    assert "erfunden" not in r.merkmale and "pressendruck_median" not in r.merkmale and "tpi_median" in r.merkmale
+    assert any(h == "nicht im Wörterbuch, nur Meta: erfunden" for h in r.hinweise)
+    assert any("nicht im Thema bohrungsfenster" in h and "pressendruck_median" in h for h in r.hinweise)
+    with pytest.raises(tb.LeckageFehler, match="gehört nicht zum Thema"):
+        tb.rollen(f, "bohrungsfenster", klasse=tb.KLASSE, merkmale=["tpi_median", "pressendruck_median"])
 
 
 def test_leckage_wird_abgewiesen(p00_paket):
@@ -110,7 +123,9 @@ def test_leckage_wird_abgewiesen(p00_paket):
     with pytest.raises(tb.LeckageFehler, match="Schlüssel lässt das Modell die Lage"):
         tb.rollen(fenster, "bohrungsfenster", merkmale=["tpi_median", "station"])
     with pytest.raises(tb.LeckageFehler, match="nicht im Wörterbuch"):
-        tb.rollen(fenster, "bohrungsfenster", merkmale=["versatz_bekannt"])
+        tb.rollen(fenster.assign(erfunden=1.0), "bohrungsfenster", merkmale=["erfunden"])
+    with pytest.raises(tb.LeckageFehler, match="Rolle qualitaet"):
+        tb.rollen(fenster, "bohrungsfenster", merkmale=["ringe_gueltig"])            # Datenqualitaet, kein Boden
     with pytest.raises(tb.LeckageFehler, match="Prognose .* zirkulär|prognose, keine Beobachtung"):
         tb.rollen(ringe, "ringtabelle", klasse="ortsbrust_einheit")          # Laengsschnitt als Label: zirkulaer
 

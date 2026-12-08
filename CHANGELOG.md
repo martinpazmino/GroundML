@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0 – 2026-12-08
+
+- **Data Dictionary 0.4.0** (copy from GroundTunnel, new sha256 in `QUELLE`, [docs/04 §3](docs/04_packages_and_dictionary.md)):
+  every column of GroundTunnel's Ringtabelle and Bohrungsfenster is a Größe of its Thema; the hint *nicht im
+  Wörterbuch* is gone on a real GroundTunnel package (tested). Packages name `ground-dict@0.4`; 0.3 is refused.
+- A feature must be a Größe of the table's Thema (ML11); a Größe of another Thema is a meta with a hint and refused as
+  a feature; GroundML's own `bohrung_geprueft` raises no hint.
+
 ## 0.1.0 – 2026-12-08
 
 First version, on Orange Data Mining (ML1, ML2).

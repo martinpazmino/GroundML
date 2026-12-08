@@ -20,6 +20,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from .woerterbuch import standard
+
 KLASSEN = ("Quartärer Sand", "Geschiebemergel", "Tertiärer Ton")
 # wahre Schichtfolge entlang der Station: (Beginn, Einheit)
 SCHICHTEN = ((1000.0, "Quartärer Sand"), (1236.0, "Geschiebemergel"), (1511.0, "Tertiärer Ton"),
@@ -170,12 +172,12 @@ def paket(ordner: Path | str, seed: int = 0, ungeprueft: tuple[str, ...] = ("B3"
                 "bohrungen": {b: {"geprueft": b not in ungeprueft} for b, _, _ in bohrungen()}}
     (gm / "herkunft.json").write_text(json.dumps(herkunft, ensure_ascii=False), encoding="utf-8")
     gm_manifest = {"package": "ground-package/0.1", "project": "p00", "from": "ground-model", "next": "ground-tunnel",
-                   "dictionary": "ground-dict@0.3", "crs": None, "created": "2026-12-08T10:00:00Z",
+                   "dictionary": standard().kennung, "crs": None, "created": "2026-12-08T10:00:00Z",
                    "files": [{"path": "herkunft.json", "type": "Herkunft", "sha256": _sha(gm / "herkunft.json")}],
                    "inherits": []}
     (gm / "ground-package.json").write_text(json.dumps(gm_manifest, ensure_ascii=False), encoding="utf-8")
     manifest = {"package": "ground-package/0.1", "project": "p00", "from": "ground-tunnel", "next": "ground-ml",
-                "dictionary": "ground-dict@0.3", "crs": "EPSG:25832", "chainage_axis": "p00",
+                "dictionary": standard().kennung, "crs": "EPSG:25832", "chainage_axis": "p00",
                 "created": "2026-12-08T10:05:00Z",
                 "files": [{"path": "tabellen/ringtabelle.parquet", "type": "Ringtabelle", "thema": "ringtabelle",
                            "sha256": _sha(ordner / "tabellen" / "ringtabelle.parquet"), "rows": len(ringe)},

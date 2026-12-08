@@ -35,7 +35,7 @@ An Orange table has attributes (features), a class and meta columns. GroundML ta
 | `rolle` `label` and `klasse` `beobachtung` **in this Thema** | class | `ortsbrust_einheit` in `bohrungsfenster` |
 | `rolle` `schluessel` | meta, refused as a feature | `ring`, `station`, `bohrung_id` |
 | everything else (kontext, qualitaet, prognose, interpretation) | meta | `laengsschnitt_einheit`, `abstand_bohrung` |
-| not in the dictionary | meta, with a hint | — |
+| not in the dictionary, or a Größe of another Thema | meta, with a hint; refused when asked for as a feature | `pressendruck_median` in `bohrungsfenster` |
 
 Default features: `tpi_median`, `fpi_median`, `se_rot_median`, `penetration_median`, `stuetzdruck_median`. Each
 variable carries its dictionary entry in `var.attributes` (`groesse`, `klasse`, `rolle`, `einheit`, `kennzahl`,
