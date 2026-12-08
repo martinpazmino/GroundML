@@ -1,0 +1,30 @@
+<?xml version='1.0' encoding='utf-8'?>
+<scheme version="2.0" title="GroundML: Boden aus Maschinendaten, geprüft an den Bohrungen" description="Paket von GroundTunnel lesen (Ground-Paket: Ordner oder ZIP wählen), Lerner mit leave-one-borehole-out gegen die häufigste Klasse und den Längsschnitt ohne die Bohrung bewerten (Ground-Bewertung), den Boden je Ring mit konformer Menge und Bereich der Anwendbarkeit vorhersagen (Ground-Vorhersage). Ein synthetisches Paket schreibt: python -m groundml demo --ordner &lt;ordner&gt;.">
+	<nodes>
+		<node id="0" name="Ground-Paket" qualified_name="groundml.widgets.owgroundpaket.OWGroundPaket" project_name="groundml" version="" title="Ground-Paket" position="(80.0, 220.0)" />
+		<node id="1" name="Logistic Regression" qualified_name="Orange.widgets.model.owlogisticregression.OWLogisticRegression" project_name="Orange3" version="" title="Logistic Regression" position="(80.0, 60.0)" />
+		<node id="2" name="Random Forest" qualified_name="Orange.widgets.model.owrandomforest.OWRandomForest" project_name="Orange3" version="" title="Random Forest" position="(80.0, 380.0)" />
+		<node id="3" name="Ground-Bewertung" qualified_name="groundml.widgets.owgroundbewertung.OWGroundBewertung" project_name="groundml" version="" title="Ground-Bewertung" position="(320.0, 140.0)" />
+		<node id="4" name="Confusion Matrix" qualified_name="Orange.widgets.evaluate.owconfusionmatrix.OWConfusionMatrix" project_name="Orange3" version="" title="Confusion Matrix" position="(540.0, 60.0)" />
+		<node id="5" name="Ground-Vorhersage" qualified_name="groundml.widgets.owgroundvorhersage.OWGroundVorhersage" project_name="groundml" version="" title="Ground-Vorhersage" position="(320.0, 320.0)" />
+		<node id="6" name="Data Table" qualified_name="Orange.widgets.data.owtable.OWTable" project_name="Orange3" version="" title="Ringe mit Vorhersage" position="(540.0, 260.0)" />
+		<node id="7" name="Scatter Plot" qualified_name="Orange.widgets.visualize.owscatterplot.OWScatterPlot" project_name="Orange3" version="" title="Kennzahlen entlang der Station" position="(540.0, 400.0)" />
+		<node id="8" name="Data Table" qualified_name="Orange.widgets.data.owtable.OWTable" project_name="Orange3" version="" title="Übereinstimmung nach Abstand" position="(540.0, 520.0)" />
+	</nodes>
+	<links>
+		<link id="0" source_node_id="0" sink_node_id="3" source_channel="Referenz" sink_channel="Referenz" enabled="true" source_channel_id="referenz" sink_channel_id="referenz" />
+		<link id="1" source_node_id="1" sink_node_id="3" source_channel="Learner" sink_channel="Lerner" enabled="true" source_channel_id="learner" sink_channel_id="lerner" />
+		<link id="2" source_node_id="2" sink_node_id="3" source_channel="Learner" sink_channel="Lerner" enabled="true" source_channel_id="learner" sink_channel_id="lerner" />
+		<link id="3" source_node_id="3" sink_node_id="4" source_channel="Evaluation Results" sink_channel="Evaluation Results" enabled="true" source_channel_id="ergebnisse" sink_channel_id="evaluation_results" />
+		<link id="4" source_node_id="0" sink_node_id="5" source_channel="Referenz" sink_channel="Referenz" enabled="true" source_channel_id="referenz" sink_channel_id="referenz" />
+		<link id="5" source_node_id="0" sink_node_id="5" source_channel="Ringe" sink_channel="Ringe" enabled="true" source_channel_id="ringe" sink_channel_id="ringe" />
+		<link id="6" source_node_id="1" sink_node_id="5" source_channel="Learner" sink_channel="Lerner" enabled="true" source_channel_id="learner" sink_channel_id="lerner" />
+		<link id="7" source_node_id="5" sink_node_id="6" source_channel="Ringe mit Vorhersage" sink_channel="Data" enabled="true" source_channel_id="vorhersage" sink_channel_id="data" />
+		<link id="8" source_node_id="5" sink_node_id="7" source_channel="Ringe mit Vorhersage" sink_channel="Data" enabled="true" source_channel_id="vorhersage" sink_channel_id="data" />
+		<link id="9" source_node_id="5" sink_node_id="8" source_channel="Übereinstimmung nach Abstand" sink_channel="Data" enabled="true" source_channel_id="uebereinstimmung" sink_channel_id="data" />
+	</links>
+	<annotations>
+		<text id="0" type="text/plain" rect="(20.0, 470.0, 260.0, 90.0)" font-family="Helvetica" font-size="12">Ground-Paket: Ordner oder ZIP eines Pakets von GroundTunnel wählen. Referenz = Bohrungsfenster (sicherer Teil), Ringe = unsicherer Teil.</text>
+		<text id="1" type="text/plain" rect="(300.0, 20.0, 220.0, 70.0)" font-family="Helvetica" font-size="12">Ein Modell bleibt nur, wenn es die häufigste Klasse und den Längsschnitt ohne die Bohrung schlägt.</text>
+	</annotations>
+</scheme>

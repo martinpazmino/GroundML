@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "groundml"
+version = "0.1.0"
+description = "GroundML: Baugrund aus Maschinendaten der TBM, auf Orange Data Mining (Ground Family)"
+readme = "README.md"
+license = "AGPL-3.0-or-later"
+requires-python = ">=3.11"
+dependencies = ["Orange3>=3.38", "pandas>=2.2", "numpy>=1.26", "pyarrow>=15", "jsonschema>=4.20"]
+keywords = ["orange3 add-on", "tunnelling", "TBM", "ground model"]
+
+[project.optional-dependencies]
+widgets = ["PyQt5>=5.15"]
+tests = ["pytest>=8"]
+
+# Orange findet die Widgets ueber diese Einstiegspunkte (Kategorie "GroundML" im Canvas)
+[project.entry-points."orange.widgets"]
+GroundML = "groundml.widgets"
+
+[project.entry-points."orange3.addon"]
+groundml = "groundml"
+
+[project.entry-points."orange.widgets.tutorials"]
+groundml = "groundml.workflows"
+
+[project.scripts]
+groundml = "groundml.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["groundml*"]
+
+[tool.setuptools.package-data]
+groundml = ["daten/*.json", "widgets/icons/*.svg", "workflows/*.ows"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

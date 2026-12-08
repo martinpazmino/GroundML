@@ -1,0 +1,255 @@
+"""Orange-Tabellen aus den Tabellen von GroundTunnel; die Rollen kommen aus dem Data Dictionary (docs/03 §2).
+
+Zwei Tabellen, dieselben Merkmale:
+- **Referenz** (Thema ``bohrungsfenster``, der sichere Teil): eine Zeile je gueltigem Bohrungsfenster, Klasse = Boden an
+  der Ortsbrust der Bohrung (Beobachtung), Gruppe = Bohrung (fuer leave-one-borehole-out), Baseline = Einheit des
+  Laengsschnitts an derselben Station (Prognose, nur als Meta).
+- **Ringe** (Thema ``ringtabelle``, der unsichere Teil): eine Zeile je Ring, ohne Klasse; die Einheit des
+  Laengsschnitts und der Abstand zur naechsten Bohrung bleiben Meta (fuer den Vergleich, H12).
+
+Regeln (aus dem Vault, docs/02): Merkmal ist nur eine Zahl mit der Rolle ``antwort`` oder ``sollwert``; ein Schluessel
+(Ring, Station, Zeit) nie, sonst lernt das Modell die Lage statt des Bodens. Klasse ist nur ein ``label``, das im Thema
+eine ``beobachtung`` ist; ein Label aus Prognose oder Interpretation waere zirkulaer. Was nicht im Woerterbuch steht,
+wird Meta, nie still zum Merkmal.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+import pandas as pd
+from Orange.data import ContinuousVariable, DiscreteVariable, Domain, StringVariable, Table
+
+from .woerterbuch import Woerterbuch, standard
+
+MERKMAL_ROLLEN = {"antwort", "sollwert"}
+KLASSE = "ortsbrust_einheit"
+GRUPPE = "bohrung_id"
+BASELINE = "laengsschnitt_einheit"                       # im Bohrungsfenster; im Ring heisst die Prognose KLASSE
+DISKRETE_METAS = {GRUPPE, BASELINE, "naechste_bohrung", "geo_quelle", "anlaufphase", "fenster_id", "bohrung_geprueft"}
+# Normierte Kennzahlen (Vault: Procedure Plan D5.1, D7.2: 3–5 Indizes) und der Stuetzdruck als Kovariate (D5.2)
+STANDARD_MERKMALE = ("tpi_median", "fpi_median", "se_rot_median", "penetration_median", "stuetzdruck_median")
+HALBBREITE = 5.0                                        # primaeres Fenster ±5 m (D4.1)
+
+
+class LeckageFehler(ValueError):
+    """Eine Spalte wuerde als Merkmal oder Klasse Information hineinbringen, die sie nicht haben darf."""
+
+
+@dataclass
+class Rollen:
+    merkmale: list[str]
+    klasse: str | None
+    metas: list[str]
+    hinweise: list[str] = field(default_factory=list)
+
+
+def rollen(df: pd.DataFrame, thema: str, w: Woerterbuch | None = None, *, klasse: str | None = None,
+           merkmale: list[str] | str | None = None) -> Rollen:
+    """Rollen der Spalten. merkmale: Liste, ``"alle"`` (jede zulaessige) oder None (STANDARD_MERKMALE, soweit da)."""
+    w = w or standard()
+    hinweise: list[str] = []
+    zulaessig = []
+    for c in df.columns:
+        g, _, _ = w.spalte(c)
+        if g is not None and g.rolle in MERKMAL_ROLLEN and pd.api.types.is_numeric_dtype(df[c]):
+            zulaessig.append(c)
+    if merkmale is None:
+        gewaehlt = [c for c in STANDARD_MERKMALE if c in zulaessig]
+    elif merkmale == "alle":
+        gewaehlt = zulaessig
+    else:
+        gewaehlt = list(merkmale)
+        for c in gewaehlt:
+            if c not in df.columns:
+                raise LeckageFehler(f"Merkmal {c}: Spalte fehlt")
+            if c not in zulaessig:
+                g, _, _ = w.spalte(c)
+                grund = ("nicht im Wörterbuch" if g is None else
+                         f"Rolle {g.rolle} (nur antwort oder sollwert sind Merkmale"
+                         + ("; ein Schlüssel lässt das Modell die Lage statt des Bodens lernen" if g.rolle == "schluessel"
+                            else "") + ")")
+                raise LeckageFehler(f"Merkmal {c}: {grund}")
+    if not gewaehlt:
+        raise LeckageFehler("kein zulässiges Merkmal in der Tabelle")
+    if klasse is not None:
+        if klasse not in df.columns:
+            raise LeckageFehler(f"Klasse {klasse}: Spalte fehlt")
+        g, _, _ = w.spalte(klasse)
+        if g is None or g.rolle != "label":
+            raise LeckageFehler(f"Klasse {klasse}: keine Groesse mit der Rolle label")
+        stufe = g.klasse_in(thema)
+        if stufe != "beobachtung":
+            raise LeckageFehler(f"Klasse {klasse} ist im Thema {thema} eine {stufe}, keine Beobachtung: ein Label "
+                                "aus Prognose oder Interpretation wäre zirkulär")
+    metas = [c for c in df.columns if c not in gewaehlt and c != klasse]
+    fremd = [c for c in metas if w.spalte(c)[0] is None]
+    if fremd:
+        hinweise.append(f"nicht im Wörterbuch, nur Meta: {', '.join(fremd)}")
+    return Rollen(gewaehlt, klasse, metas, hinweise)
+
+
+def _variable_attrs(w: Woerterbuch, name: str, thema: str) -> dict:
+    g, zusatz, instanz = w.spalte(name)
+    if g is None:
+        return {}
+    a = {"groesse": g.id, "klasse": g.klasse_in(thema), "rolle": g.rolle}
+    if g.einheit:
+        a["einheit"] = g.einheit
+    if zusatz:
+        a["kennzahl"] = zusatz
+    if instanz:
+        a["instanz"] = instanz
+    return a
+
+
+def _text(v) -> str | None:
+    if v is None or (isinstance(v, float) and np.isnan(v)) or pd.isna(v):
+        return None
+    s = str(v).strip()
+    return s or None
+
+
+def zu_orange(df: pd.DataFrame, r: Rollen, thema: str, w: Woerterbuch | None = None, *,
+              klassenwerte: list[str] | None = None, name: str = "") -> Table:
+    """Orange-Tabelle; diskrete Metas (Bohrung, Baseline, Quelle) als DiscreteVariable, damit Orange nach ihnen
+    gruppieren kann (Test and Score: cross validation by feature)."""
+    w = w or standard()
+    df = df.reset_index(drop=True)
+    attrs = []
+    for c in r.merkmale:
+        v = ContinuousVariable(c)
+        v.attributes.update(_variable_attrs(w, c, thema))
+        attrs.append(v)
+    klassenvar = None
+    if r.klasse is not None or klassenwerte is not None:
+        kname = r.klasse or KLASSE
+        werte = klassenwerte or sorted({t for t in map(_text, df[kname]) if t})
+        klassenvar = DiscreteVariable(kname, values=tuple(werte))
+        klassenvar.attributes.update(_variable_attrs(w, kname, "bohrungsfenster"))
+    metas, spalten = [], []
+    for c in r.metas:
+        if c in DISKRETE_METAS:
+            werte = sorted({t for t in map(_text, df[c]) if t})
+            if c == BASELINE and klassenvar is not None:
+                werte = list(klassenvar.values) + [x for x in werte if x not in klassenvar.values]
+            v = DiscreteVariable(c, values=tuple(werte))
+        elif pd.api.types.is_numeric_dtype(df[c]):
+            v = ContinuousVariable(c)
+        else:
+            v = StringVariable(c)
+        v.attributes.update(_variable_attrs(w, c, thema))
+        metas.append(v)
+        spalten.append(c)
+    domain = Domain(attrs, klassenvar, metas)
+    X = df[r.merkmale].apply(pd.to_numeric, errors="coerce").to_numpy(float) if r.merkmale else np.empty((len(df), 0))
+    Y = None
+    if klassenvar is not None:
+        if r.klasse is not None:
+            Y = np.array([klassenvar.values.index(t) if (t := _text(x)) in klassenvar.values else np.nan
+                          for x in df[r.klasse]], dtype=float)
+        else:
+            Y = np.full(len(df), np.nan)
+    M = np.empty((len(df), len(metas)), dtype=object)
+    for j, (v, c) in enumerate(zip(metas, spalten)):
+        if isinstance(v, DiscreteVariable):
+            M[:, j] = [v.values.index(t) if (t := _text(x)) in v.values else np.nan for x in df[c]]
+        elif isinstance(v, ContinuousVariable):
+            M[:, j] = pd.to_numeric(df[c], errors="coerce").to_numpy(float)
+        else:
+            M[:, j] = [_text(x) or "" for x in df[c]]
+    t = Table.from_numpy(domain, X, Y, M)
+    t.name = name
+    return t
+
+
+@dataclass
+class Referenz:
+    tabelle: Table
+    ausgeschlossen: list[dict]                 # [{fenster_id, grund}]
+    ungeprueft: list[str]                      # Bohrungen, die GroundModel als ungeprueft fuehrt
+    hinweise: list[str]
+    bohrungen: pd.DataFrame | None = None      # alle Bohrungen (Kennung, Station, beobachtete Einheit), auch ohne Fenster
+
+
+def alle_bohrungen(fenster: pd.DataFrame) -> pd.DataFrame:
+    """Jede Bohrung einmal mit Station und beobachteter Einheit an ihrer Ortsbrust, auch die ohne gueltiges Fenster:
+    der Laengsschnitt ist aus allen gezeichnet."""
+    spalten = [GRUPPE, "station", KLASSE]
+    return fenster[spalten].drop_duplicates(GRUPPE).reset_index(drop=True)
+
+
+def referenz(fenster: pd.DataFrame, w: Woerterbuch | None = None, *, halbbreite: float = HALBBREITE,
+             merkmale: list[str] | str | None = None, herkunft: dict | None = None,
+             ohne_ungepruefte: bool = False) -> Referenz:
+    """Referenztabelle aus den Bohrungsfenstern einer Halbbreite: nur Fenster ohne Ausschluss (Anlaufphase,
+    Schichtgrenze, Versatz, zu wenige Ringe, so wie GroundTunnel sie begruendet). herkunft: herkunft.json von
+    GroundModel (Pruefstand je Bohrung); ungepruefte Bohrungen bleiben drin und sind markiert, ausser ohne_ungepruefte."""
+    w = w or standard()
+    d = fenster[np.isclose(pd.to_numeric(fenster["halbbreite"], errors="coerce"), halbbreite)].copy()
+    if d.empty:
+        raise LeckageFehler(f"kein Bohrungsfenster mit der Halbbreite ±{halbbreite:g} m")
+    grund = d["ausschluss"].map(_text) if "ausschluss" in d.columns else pd.Series([None] * len(d), index=d.index)
+    ausgeschlossen = [{"fenster_id": str(f), "grund": g} for f, g in zip(d["fenster_id"], grund) if isinstance(g, str)]
+    d = d[[not isinstance(g, str) for g in grund]].copy()
+    ungeprueft: list[str] = []
+    if herkunft and herkunft.get("bohrungen"):
+        status = {k: bool(v.get("geprueft")) for k, v in herkunft["bohrungen"].items()}
+        d["bohrung_geprueft"] = ["ja" if status.get(str(b)) else "nein" if str(b) in status else "unbekannt"
+                                 for b in d[GRUPPE]]
+        ungeprueft = sorted(str(b) for b in d[GRUPPE] if status.get(str(b)) is False)
+        if ohne_ungepruefte:
+            for b in ungeprueft:
+                ausgeschlossen.append({"fenster_id": str(d.loc[d[GRUPPE] == b, "fenster_id"].iloc[0]),
+                                       "grund": "Bohrung in GroundModel ungeprüft"})
+            d = d[d["bohrung_geprueft"] != "nein"]
+    if d.empty:
+        raise LeckageFehler("kein gültiges Bohrungsfenster")
+    r = rollen(d, "bohrungsfenster", w, klasse=KLASSE, merkmale=merkmale)
+    t = zu_orange(d, r, "bohrungsfenster", w, name=f"Referenz ±{halbbreite:g} m")
+    hinweise = list(r.hinweise)
+    if ungeprueft and not ohne_ungepruefte:
+        hinweise.append(f"{len(ungeprueft)} Bohrungen in GroundModel ungeprüft (Meta bohrung_geprueft): "
+                        + ", ".join(ungeprueft))
+    alle = alle_bohrungen(fenster)
+    # reist mit der Tabelle durch Orange (Table.attributes): die Bewertung braucht alle Bohrungen fuer die Baseline
+    t.attributes["groundml_bohrungen"] = alle.to_dict("records")
+    return Referenz(t, ausgeschlossen, ungeprueft, hinweise, alle)
+
+
+def ringe(ringtabelle: pd.DataFrame, ref: Table, w: Woerterbuch | None = None) -> Table:
+    """Ringe mit denselben Merkmalen und Klassenwerten wie die Referenz, ohne Klasse (der unsichere Teil). Die Einheit
+    des Laengsschnitts (ortsbrust_einheit, im Ring eine Prognose) bleibt Meta und heisst dort laengsschnitt_einheit."""
+    w = w or standard()
+    merkmale = [a.name for a in ref.domain.attributes]
+    fehlt = [m for m in merkmale if m not in ringtabelle.columns]
+    if fehlt:
+        raise LeckageFehler(f"Merkmale fehlen in der Ringtabelle: {', '.join(fehlt)}")
+    d = ringtabelle.rename(columns={KLASSE: BASELINE}) if KLASSE in ringtabelle.columns else ringtabelle.copy()
+    r = rollen(d, "ringtabelle", w, merkmale=merkmale)
+    return zu_orange(d, r, "ringtabelle", w, klassenwerte=list(ref.domain.class_var.values), name="Ringe")
+
+
+def ringe_in_fenstern(ringtabelle: pd.DataFrame, fenster: pd.DataFrame, ref: Table,
+                      w: Woerterbuch | None = None, *, halbbreite: float = HALBBREITE) -> Table:
+    """Die Ringe innerhalb der gueltigen Fenster, je mit der beobachteten Klasse ihres Fensters und der Bohrung als
+    Gruppe: zeigt, wie zufaellige Ring-Splits das Ergebnis schoenen (H09), weil Nachbarringe in Lernen und Test landen."""
+    w = w or standard()
+    gruppe = ref.domain[GRUPPE]
+    gueltige = {gruppe.values[int(g)] for g in ref.get_column(GRUPPE) if not np.isnan(g)}
+    f = fenster[np.isclose(pd.to_numeric(fenster["halbbreite"], errors="coerce"), halbbreite)
+                & fenster[GRUPPE].astype(str).isin(gueltige)]
+    zeilen = []
+    for _, z in f.iterrows():
+        nummern = {int(x) for x in str(z.get("ringe") or "").replace(";", ",").split(",") if x.strip().isdigit()}
+        teil = ringtabelle[ringtabelle["ring"].isin(nummern)]
+        if "anlaufphase" in teil.columns:
+            teil = teil[teil["anlaufphase"].astype(str) != "ja"]
+        teil = teil[[a.name for a in ref.domain.attributes]].copy()
+        teil[KLASSE] = z[KLASSE]
+        teil[GRUPPE] = z[GRUPPE]
+        zeilen.append(teil)
+    d = pd.concat(zeilen, ignore_index=True) if zeilen else pd.DataFrame()
+    r = Rollen([a.name for a in ref.domain.attributes], KLASSE, [GRUPPE])
+    return zu_orange(d, r, "bohrungsfenster", w, klassenwerte=list(ref.domain.class_var.values),
+                     name="Ringe in den Fenstern")

@@ -1,0 +1,57 @@
+# GroundML
+
+GroundML is the machine-learning app of the **Ground Family**. It asks whether the operating data of a TBM tell the
+ground at the face, checks every answer at the boreholes, and says how far each prediction per ring can be trusted. It
+is built on **[Orange Data Mining](https://orangedatamining.com)**: the core uses Orange's tables, learners and
+cross-validation; three widgets bring it into Orange's canvas next to every Orange widget.
+
+| App | Role | Repository |
+|---|---|---|
+| Ground Model | Baugrundmodell from Bodengutachten in PDF → IFC 4.3, JSON | [GroundModel](https://github.com/martinpazmino/GroundModel) |
+| Ground Tunnel | TBM data per Ring and Station: Ringtabelle, Bohrungsfenster | [GroundTunnel](https://github.com/martinpazmino/GroundTunnel) |
+| **Ground ML** | **Ground at the face from the machine data, checked at the boreholes** | this repository |
+| GroundTwin | Live integration and feedback | planned |
+| Data Dictionary | The common contract of all apps | owned by GroundTunnel; a pinned copy in [`groundml/daten`](groundml/daten/ground-dict.json) |
+
+More in [docs/01 GroundML in the Ground Family](docs/01_groundml.md).
+
+## What it does (0.1)
+
+- **Reads the package of GroundTunnel** (`ground-package/0.1`, folder or ZIP): checks schema, dictionary version and
+  every sha256; follows the chain back to GroundModel to know which boreholes are reviewed
+  ([docs/04](docs/04_packages_and_dictionary.md)).
+- **Reference = borehole windows** without exclusion, one row per window; features and class from the Data
+  Dictionary; keys, circular labels and unknown columns are refused as features ([docs/02 §1–2](docs/02_method_from_the_vault.md)).
+- **Leave-one-borehole-out** with the baselines *majority* and *Längsschnitt without this borehole*, balanced accuracy,
+  macro-F1, κ, Brier with 95 % bootstrap intervals over boreholes; a model is kept only if it beats the baselines, the
+  simplest within one standard error ([docs/02 §3](docs/02_method_from_the_vault.md)).
+- **Per ring**: prediction, conformal set with its coverage measured per borehole, area of applicability, agreement
+  with the Längsschnitt by distance to the next borehole ([docs/02 §4](docs/02_method_from_the_vault.md)).
+- **Writes a package** for GroundTwin with the prediction, the evaluation and the full chain it came from.
+- **In Orange**: widgets *Ground-Paket*, *Ground-Bewertung*, *Ground-Vorhersage* and an example workflow
+  ([docs/03](docs/03_orange.md)).
+
+## Quick start
+
+```bash
+python -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt -c constraints.txt    # Python 3.13; with another version, without -c
+pip install -e .                                      # registers the add-on in Orange
+python -m groundml demo --ordner /tmp/p00             # synthetic drive P00: package → learn → package
+python -m groundml lernen <paket von GroundTunnel> --ziel <ordner>
+python -m Orange.canvas                               # category GroundML; Help → Example Workflows
+python -m pytest
+```
+
+From GroundTunnel: *Auswertung* → *Paket für GroundML (ZIP)*, or `python -m groundtunnel paket-ml --ziel <ordner>`.
+
+## Data
+
+GroundML never goes on the network and the repository holds no project data: tests and the demo build the synthetic
+drive P00 at run time (ML7, ML8). Project packages stay on the machine where they are made.
+
+## License
+
+GroundML is free software under the **GNU Affero General Public License v3.0 or later** (AGPL-3.0-or-later, like the
+whole Ground Family); see [LICENSE](LICENSE). Orange Data Mining is GPL-3.0-or-later and compatible with it; the other
+dependencies are listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

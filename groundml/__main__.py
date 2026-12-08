@@ -1,0 +1,96 @@
+"""Kommandozeile: python -m groundml <befehl> (docs/03 §4)."""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import warnings
+from pathlib import Path
+
+from . import __version__
+
+
+def leise() -> None:
+    """Warnungen der Bibliotheken, die nichts ueber die Daten sagen (geprueft): Abkuendigungen in scikit-learn, die
+    Orange selbst ausloest; NaN der leeren Klasse der Ringe beim Abbilden (Orange setzt es danach wieder auf NaN);
+    eine Bootstrap-Stichprobe ohne eine der Klassen."""
+    warnings.filterwarnings("ignore", category=FutureWarning, module=r"sklearn\.")
+    warnings.filterwarnings("ignore", message="invalid value encountered in cast", category=RuntimeWarning,
+                            module=r"Orange\.data\.variable")
+    warnings.filterwarnings("ignore", message="y_pred contains classes not in y_true", category=UserWarning)
+
+
+def main(argv: list[str] | None = None) -> int:
+    leise()
+    ap = argparse.ArgumentParser(prog="groundml", description=f"GroundML {__version__} (Ground Family)")
+    unter = ap.add_subparsers(dest="befehl", required=True)
+    a = unter.add_parser("lernen", help="Paket von GroundTunnel lesen, bewerten, je Ring vorhersagen")
+    a.add_argument("paket", help="Ordner, ground-package.json oder ZIP")
+    a.add_argument("--ziel", help="Ordner fuer das Paket von GroundML")
+    a.add_argument("--halbbreite", type=float, default=5.0)
+    a.add_argument("--ohne-ungepruefte", action="store_true", help="Bohrungen, die GroundModel als ungeprueft fuehrt, "
+                   "nicht als Referenz")
+    a.add_argument("--bootstrap", type=int, default=1000)
+    p = unter.add_parser("paket-pruefen", help="Manifest und Dateien eines Pakets pruefen")
+    p.add_argument("paket")
+    d = unter.add_parser("demo", help="synthetisches Paket P00 schreiben und lernen")
+    d.add_argument("--ordner", required=True)
+    unter.add_parser("woerterbuch", help="Version des Data Dictionary und Rollen fuer Orange")
+    args = ap.parse_args(argv)
+
+    if args.befehl == "lernen":
+        from .lernen import ausfuehren
+        bericht = ausfuehren(args.paket, args.ziel, halbbreite=args.halbbreite,
+                             ohne_ungepruefte=args.ohne_ungepruefte, bootstrap=args.bootstrap)
+        _ausgabe(bericht)
+        return 0
+    if args.befehl == "paket-pruefen":
+        from .paket import lesen
+        p = lesen(args.paket)
+        if p.befunde:
+            print("✗ " + "\n✗ ".join(p.befunde))
+            return 1
+        print(f"✓ {p.manifest['package']} von {p.von} für {p.manifest['next']}: {len(p.manifest['files'])} Dateien, "
+              f"Kette {' ← '.join(p.kette())}")
+        return 0
+    if args.befehl == "demo":
+        from .lernen import ausfuehren
+        from .p00 import paket
+        ordner = Path(args.ordner)
+        manifest, _ = paket(ordner / "groundtunnel")
+        _ausgabe(ausfuehren(manifest, ordner / "groundml", bootstrap=300))
+        return 0
+    if args.befehl == "woerterbuch":
+        from .tabellen import MERKMAL_ROLLEN
+        from .woerterbuch import standard
+        w = standard()
+        print(f"{w.kennung} ({w.version}): Merkmal = Rolle {', '.join(sorted(MERKMAL_ROLLEN))}; Klasse = label mit "
+              "Klasse beobachtung im Thema; sonst Meta")
+        return 0
+    return 2
+
+
+def _ausgabe(b: dict) -> None:
+    print(f"{b['projekt']}: {b['fenster']} Fenster an {b['bohrungen']} Bohrungen (±{b['halbbreite_m']:g} m), "
+          f"Klassen {', '.join(b['klassen'])}")
+    for z in b["bewertung"]:
+        marke = "★" if z["gewaehlt"] else "·"
+        print(f"  {marke} {z['modell']:48} balanced accuracy {z['balanced_accuracy']:.2f} "
+              f"[{z['balanced_accuracy_lo']:.2f}–{z['balanced_accuracy_hi']:.2f}]  κ {z['kappa']:.2f}")
+    if "konform" in b:
+        k = b["konform"]
+        print(f"  konforme Mengen: Soll {k['soll']:.0%}, LOBO-Abdeckung {k['abdeckung']:.0%}, "
+              f"mittlere Größe {k['mittlere_groesse']:.1f}")
+    if "zufall_gegen_bohrung" in b:
+        h = b["zufall_gegen_bohrung"]
+        print(f"  H09: zufällige Splits {h['zufaellig']['balanced_accuracy']:.2f} gegen Bohrung "
+              f"{h['bohrung']['balanced_accuracy']:.2f} (geschönt um {h['schoenung']['balanced_accuracy']:+.2f})")
+    for h in b["hinweise"]:
+        print(f"  ⚑ {h}")
+    if b.get("paket"):
+        print(f"  Paket: {b['paket']}")
+    json.dumps(b)                                       # muss als JSON gehen
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,29 @@
+# Pruefungen bei jedem Push und Pull Request: Woerterbuch, Kern, Widgets in Orange, Hausregeln (pytest).
+name: Prüfungen
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: pruefungen-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python (Kern, Widgets, Hausregeln)
+    runs-on: ubuntu-latest
+    env:
+      QT_QPA_PLATFORM: offscreen          # Widgets ohne Bildschirm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Bibliotheken fuer Qt
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon-x11-0 libdbus-1-3 libfontconfig1
+      - run: pip install -r requirements.txt -c constraints.txt
+      - run: python -m groundml woerterbuch
+      - run: python -m pytest -q

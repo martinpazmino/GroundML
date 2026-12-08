@@ -1,0 +1,22 @@
+# Changelog
+
+## 0.1.0 – 2026-12-08
+
+First version, on Orange Data Mining (ML1, ML2).
+
+- **Packages** ([docs/04](docs/04_packages_and_dictionary.md)): reads `ground-package/0.1` from GroundTunnel (folder,
+  manifest or ZIP; schema, dictionary version, sha256 of every file and inherited manifest; safe ZIP), follows the
+  chain back to GroundModel and its `herkunft.json`; writes its own package for GroundTwin (prediction per ring,
+  evaluation, the input package with its chain).
+- **Data Dictionary**: byte-identical copy of `ground-dict` 0.3.0 and the package schema from GroundTunnel, pinned by
+  sha256 (ML10); roles → Orange roles, leakage refused (ML4).
+- **Method from the thesis vault** ([docs/02](docs/02_method_from_the_vault.md)): borehole windows as the reference,
+  leave-one-borehole-out, baselines majority and *Längsschnitt without this borehole* (the drawn section reported but
+  not a hurdle, ML3), metrics with bootstrap intervals over boreholes, one-SE choice (ML5), conformal sets with
+  coverage measured per borehole, area of applicability, agreement with the Längsschnitt by distance (ML6), random vs.
+  borehole splits (H09); unreviewed boreholes marked or left out (ML9).
+- **Orange add-on** ([docs/03](docs/03_orange.md)): widgets Ground-Paket, Ground-Bewertung, Ground-Vorhersage; example
+  workflow; command line `lernen`, `demo`, `paket-pruefen`, `woerterbuch`.
+- **P00**: a synthetic drive with its GroundTunnel and GroundModel packages for tests and the demo (ML7); the real
+  handoff from GroundTunnel is tested when GroundTunnel lies next to this repository.
+- House rules as checks, CI on Python 3.13.

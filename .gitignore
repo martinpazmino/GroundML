@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+/build/
+/dist/
+
+# Umgebungen
+.venv/
+venv/
+.env
+.env.*
+
+# Editor und Betriebssystem
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Claude Code: lokale Einstellungen
+.claude/settings.local.json
+
+# Projektdaten nie versionieren (ML7): Pakete, Ringtabellen, Ergebnisse. Die Tests erzeugen P00 zur Laufzeit.
+/arbeit/
+/daten/
+/pakete/
+*.zip
+*.xlsx
+*.xlsm
+*.xls
+*.parquet
+*.feather
+*.csv
+*.pdf
