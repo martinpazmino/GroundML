@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0 – 2026-12-08
+
+- **Page in the style of Orange Data Mining** ([docs/06](docs/06_web_page.md), ML12): `python -m groundml server` (port
+  8700). Toolbox with categories and a filter, a canvas of draggable widgets and named links with their state, one
+  window per widget with controls and main area: Ground-Paket, Merkmale, Logistische Regression, Random Forest,
+  Ground-Bewertung (forest plot with the hurdle), Konfusionsmatrix, Zufall gegen Bohrung (H09), Ground-Vorhersage,
+  Ringe über Station, Übereinstimmung nach Abstand (H12), Datentabelle, GroundTwin-Paket. Runs in the background with
+  their steps shown on the nodes; only settings the core offers (an empty list of learners is refused, not replaced).
+  Header and family switch like GroundModel and GroundTunnel; `?pkg=` from GroundTunnel fetched by the page.
+- The report of a run lists every reference window with the leave-one-borehole-out prediction of each model and
+  baseline (`lobo`); `lernen.ausfuehren` reports its steps.
+- `paket.unsicherer_pfad`, `tabellen.spalten_rollen` (each column with the reason it may or may not be a feature).
+
 ## 0.2.0 – 2026-12-08
 
 - **Data Dictionary 0.4.0** (copy from GroundTunnel, new sha256 in `QUELLE`, [docs/04 §3](docs/04_packages_and_dictionary.md)):

@@ -30,6 +30,9 @@ More in [docs/01 GroundML in the Ground Family](docs/01_groundml.md).
 - **Writes a package** for GroundTwin with the prediction, the evaluation and the full chain it came from.
 - **In Orange**: widgets *Ground-Paket*, *Ground-Bewertung*, *Ground-Vorhersage* and an example workflow
   ([docs/03](docs/03_orange.md)).
+- **Its own page in the style of Orange** (0.3): toolbox, canvas of widgets and links, a window per widget (package,
+  features, learners, evaluation, confusion matrix, H09, prediction, rings over the station, agreement by distance,
+  data table, package for GroundTwin); opened from GroundTunnel with `?pkg=` ([docs/06](docs/06_web_page.md)).
 
 ## Quick start
 
@@ -37,13 +40,15 @@ More in [docs/01 GroundML in the Ground Family](docs/01_groundml.md).
 python -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt -c constraints.txt    # Python 3.13; with another version, without -c
 pip install -e .                                      # registers the add-on in Orange
+python -m groundml server                             # the page: http://127.0.0.1:8700 (P00 with one click)
 python -m groundml demo --ordner /tmp/p00             # synthetic drive P00: package → learn → package
 python -m groundml lernen <paket von GroundTunnel> --ziel <ordner>
 python -m Orange.canvas                               # category GroundML; Help → Example Workflows
 python -m pytest
 ```
 
-From GroundTunnel: *Auswertung* → *Paket für GroundML (ZIP)*, or `python -m groundtunnel paket-ml --ziel <ordner>`.
+From GroundTunnel: *Auswertung* → *Weiter in GroundML* (opens this page with `?pkg=`), *Paket für GroundML (ZIP)*, or
+`python -m groundtunnel paket-ml --ziel <ordner>`.
 
 ## Data
 

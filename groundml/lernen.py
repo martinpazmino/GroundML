@@ -9,6 +9,7 @@ Ein-Standardfehler-Regel, Irrtumsrate der konformen Mengen 0,2, Anwendbarkeit 95
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -22,6 +23,7 @@ from . import vertrauen as vt
 from .woerterbuch import Woerterbuch, standard
 
 ALPHA = 0.2
+SCHRITTE = ("paket", "referenz", "bewertung", "vorhersage", "h09", "ausgabe")   # fuer den Fortschritt (Seite)
 
 
 def _json_wert(v):
@@ -53,21 +55,50 @@ def je_ring(ref, ring_tab, lern, *, alpha: float = ALPHA, gruppe: str = tb.GRUPP
             "abdeckung": vt.abdeckung_lobo(lobo_proba, lobo_wahr, gruppen, alpha)}
 
 
+def _meta_text(tab, name: str) -> list:
+    """Werte einer Spalte der Orange-Tabelle als Text oder Zahl (diskret: Name des Werts)."""
+    if name not in tab.domain:
+        return [None] * len(tab)
+    var = tab.domain[name]
+    werte = tab.get_column(name)
+    if var.is_discrete:
+        return [None if pd.isna(x) else var.values[int(x)] for x in werte]
+    if var.is_continuous:
+        return [_json_wert(float(x)) for x in werte]
+    return [None if x in ("", None) else str(x) for x in werte]
+
+
+def lobo_je_fenster(ref, bew: bw.Bewertung) -> dict:
+    """Jedes Referenzfenster mit beobachteter Klasse und der leave-one-borehole-out-Vorhersage jedes Modells und jeder
+    Baseline: macht die Bewertung nachpruefbar (Konfusionsmatrix, welche Bohrung verfehlt wird)."""
+    fenster = [{"fenster_id": f, "bohrung_id": b, "station": s, "wahr": bew.klassen[int(k)]}
+               for f, b, s, k in zip(_meta_text(ref, "fenster_id"), _meta_text(ref, tb.GRUPPE),
+                                     _meta_text(ref, "station"), bew.wahr)]
+    return {"fenster": fenster,
+            "vorhersagen": {e.name: [bew.klassen[int(i)] for i in e.vorhersage] for e in bew.ergebnisse}}
+
+
 def ausfuehren(quelle: Path | str, ziel: Path | str | None = None, *, halbbreite: float = tb.HALBBREITE,
                merkmale: list[str] | str | None = None, lerner: dict | None = None, alpha: float = ALPHA,
                ohne_ungepruefte: bool = False, bootstrap: int = 1000, seed: int = 0,
+               fortschritt: Callable[[str], None] | None = None,
                w: Woerterbuch | None = None) -> dict:
-    """Alles rechnen; mit ziel auch das Paket schreiben. Gibt den Bericht zurueck."""
+    """Alles rechnen; mit ziel auch das Paket schreiben. Gibt den Bericht zurueck. fortschritt(schritt) meldet den
+    Beginn jedes Schritts aus SCHRITTE (die Seite faerbt danach die Knoten)."""
+    melden = fortschritt or (lambda _schritt: None)
     w = w or standard()
+    melden("paket")
     paket = pk.lesen(quelle, w)
     if not paket.gueltig:
         raise pk.PaketFehler("Paket ungültig: " + "; ".join(paket.befunde))
     fenster, ringtab = paket.tabelle("bohrungsfenster"), paket.tabelle("ringtabelle")
     if fenster is None or ringtab is None:
         raise pk.PaketFehler("das Paket braucht die Themen bohrungsfenster und ringtabelle (Paket von GroundTunnel)")
+    melden("referenz")
     ref = tb.referenz(fenster, w, halbbreite=halbbreite, merkmale=merkmale, herkunft=paket.herkunft("ground-model"),
                       ohne_ungepruefte=ohne_ungepruefte)
     lerner = lerner if lerner is not None else bw.standard_lerner(seed)
+    melden("bewertung")
     bew = bw.bewerten(ref.tabelle, lerner, bohrungen=ref.bohrungen, bootstrap=bootstrap, seed=seed)
     bericht: dict = {
         "app": "ground-ml", "version": __version__, "woerterbuch": w.kennung, "projekt": paket.manifest["project"],
@@ -79,6 +110,8 @@ def ausfuehren(quelle: Path | str, ziel: Path | str | None = None, *, halbbreite
                    "wahl": "Ein-Standardfehler-Regel (balanced accuracy)", "alpha": alpha,
                    "anwendbarkeit": "DI ≤ 95-%-Quantil der Fenster"},
     }
+    bericht["lobo"] = lobo_je_fenster(ref.tabelle, bew)
+    melden("vorhersage")
     ring_tab = tb.ringe(ringtab, ref.tabelle, w)
     vorhersage = pd.DataFrame({"ring": ringtab["ring"].to_numpy()})
     for c in ("station_schneidrad", "naechste_bohrung", "abstand_bohrung", "fenster_id"):
@@ -104,6 +137,7 @@ def ausfuehren(quelle: Path | str, ziel: Path | str | None = None, *, halbbreite
                                innen=anw["innen"], seed=seed)
         bericht["uebereinstimmung_nach_abstand"] = [{k: _json_wert(v) for k, v in z.items()}
                                                     for z in abst.to_dict("records")]
+        melden("h09")
         ringe_f = tb.ringe_in_fenstern(ringtab, fenster, ref.tabelle, w, halbbreite=halbbreite)
         if len(ringe_f) and len(np.unique(ringe_f.get_column(tb.GRUPPE))) >= 3:
             h09 = bw.zufall_gegen_block(ringe_f, lerner[bew.gewaehlt], seed=seed)
@@ -113,6 +147,7 @@ def ausfuehren(quelle: Path | str, ziel: Path | str | None = None, *, halbbreite
         vorhersage["vorhersage"] = None
         bericht["hinweise"].append("keine Vorhersage je Ring: kein Modell schlägt die Hürde")
     if ziel is not None:
+        melden("ausgabe")
         bericht["paket"] = str(schreiben(Path(ziel), paket, vorhersage, bericht, w))
     return bericht
 

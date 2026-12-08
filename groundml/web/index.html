@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GroundML – Baugrund aus Maschinendaten</title>
+<link rel="stylesheet" href="/static/stil.css">
+</head>
+<body>
+<!-- Kopf wie in GroundModel und GroundTunnel (Ground Family): Marke, Paket und Ausführen, Wechsel der Apps, Menü -->
+<header class="kopf">
+  <a class="app-marke" href="#" title="GroundML"><span class="logo" aria-hidden="true">◆</span>
+    <span><b>GroundML</b> · Baugrund aus Maschinendaten</span></a>
+  <div class="lauf-leiste" id="lauf-leiste" aria-label="Lauf"></div>
+  <nav class="familie" id="familie" aria-label="Ground Family"></nav>
+  <details class="menue">
+    <summary title="Mehr">⋯</summary>
+    <div class="menue-inhalt">
+      <span class="leise klein" id="info"></span>
+      <a href="/api/workflow.ows" download>Workflow für Orange (.ows)</a>
+      <a id="positionen" href="#">Knoten neu anordnen</a>
+      <a id="quellcode" href="#" target="_blank" rel="noopener">Quellcode (AGPL-3.0)</a>
+    </div>
+  </details>
+</header>
+<div class="band" id="uebergabe" role="status" hidden></div>
+<div class="arbeitsflaeche">
+  <aside class="werkzeugkasten" aria-label="Widgets">
+    <input type="search" id="filter" placeholder="Widgets filtern …" aria-label="Widgets filtern">
+    <nav id="kasten"></nav>
+  </aside>
+  <section class="leinwand-bereich" aria-label="Workflow">
+    <svg id="leinwand" role="group" aria-label="Workflow aus Widgets und Verbindungen"></svg>
+    <p class="leinwand-hinweis leise klein">Knoten anklicken öffnet das Widget · ziehen ordnet an · Werte fließen entlang der Verbindungen</p>
+  </section>
+  <section class="fenster" id="fenster" aria-live="polite"></section>
+</div>
+<footer class="fuss">
+  <span id="status" role="status">Lädt …</span>
+  <span class="leise">Ground Family · Data Dictionary <span id="wb"></span> · Daten bleiben im Arbeitsordner dieses Rechners</span>
+</footer>
+<div class="tooltip" id="tooltip" role="tooltip" hidden></div>
+<script src="/static/app.js"></script>
+<script src="/static/diagramme.js"></script>
+<script src="/static/widgets.js"></script>
+</body>
+</html>

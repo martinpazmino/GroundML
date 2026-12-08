@@ -1,0 +1,94 @@
+---
+title: "06 Web page in the style of Orange"
+date: 2026-12-08
+tags: [ui, web, orange, canvas, api]
+aliases: [Seite, Web page, UI]
+status: living
+---
+
+# 06 Web page in the style of Orange
+
+Up: [Index](README.md) · Related: [03 Orange](03_orange.md) · [04 Packages](04_packages_and_dictionary.md) · [05 Decisions](05_decisions.md)
+
+GroundModel and GroundTunnel are pages in the browser; GroundML has one too (ML12), so the three apps of a project open
+side by side with the same header and family switch. It works the way Orange Data Mining does — a toolbox of widgets,
+a canvas of nodes and links, one window per widget with its controls on the left and its result on the right — but it
+runs the fixed method of [02](02_method_from_the_vault.md) through the core, so a click can never skip the borehole
+grouping or a leakage check. The Orange add-on ([03](03_orange.md)) stays for free exploration on the desktop.
+
+```bash
+python -m groundml server                       # http://127.0.0.1:8700, workspace GROUNDML_ARBEIT or ./arbeit
+python -m groundml server --port 8700 --arbeit <ordner>
+```
+
+## 1 Layout
+
+| Part | Like Orange | Content |
+|---|---|---|
+| Header | — | brand, the package in use with its chain (`ground-tunnel ← ground-model`), **▶ Ausführen**, *automatisch* (Orange's *Apply automatically*), family switch GroundModel / GroundTunnel / GroundML, menu (version, the workflow for Orange as `.ows`, *Knoten neu anordnen*, source code) |
+| Toolbox (left) | widget toolbox with categories and a filter | Daten, Auswahl, Modell, Bewertung, Vorhersage, Ausgabe; a click opens the widget; a learner not in the workflow is added by a click |
+| Canvas | canvas with round nodes, dashed ports, curved links named by their channel | the workflow of the example `.ows`; nodes can be dragged (positions stay in the browser); a node shows its state: ✓ done, ! a hint, × error, … running, · stale; a link is dashed while no data flows |
+| Window | widget window: control area and main area, status line with input and output | the widget chosen on the canvas or in the toolbox |
+| Status line | status bar | the step of the current run, then *Fertig* |
+
+## 2 Widgets
+
+| Widget | Controls | Main area |
+|---|---|---|
+| Ground-Paket | packages in the workspace, *ZIP öffnen …*, *P00 laden*, *Entfernen*; window ±2/±5/±10 m; leave out unreviewed Bohrungen | project, chain, dictionary, CRS, Themen; every Bohrungsfenster with station, offset, valid rings, observed unit, unit of the Längsschnitt, review state from GroundModel and **Referenz** or the reason of its exclusion |
+| Merkmale | *Standard (5 Kennzahlen)*, *Alle zulässigen* | like *Select Columns*: the allowed features (role antwort/sollwert, numeric, in the Thema) with their Größe and unit, and every other column with the reason it is never a feature (Schlüssel, Klasse, Rolle, not in the dictionary or the Thema) |
+| Logistische Regression, Random Forest | in the workflow or not | the fixed settings and why they are fixed (docs/02 §5) |
+| Ground-Bewertung | bootstrap 200/500/1000 | forest plot of balanced accuracy with 95 % intervals over Bohrungen and the hurdle; table with macro-F1, κ, Brier, hurdle, choice; hints |
+| Konfusionsmatrix | model or baseline; count or share per row | windows per observed and predicted class; the windows missed, by Bohrung |
+| Zufall gegen Bohrung | — | H09: the same learner on the rings of the windows, random 5-fold against leave-one-borehole-out, and by how much random splits flatter |
+| Ground-Vorhersage | error rate of the conformal set 10/20/30 % | chosen model, rings inside the area of applicability, coverage measured per Bohrung against the target, mean set size, the rings over the station |
+| Ringe über Station | — | one lane per class: wash = Längsschnitt, tick = prediction (faint outside the area of applicability), diamond = observed class at a reference Bohrung; crosshair with every value of the ring |
+| Übereinstimmung nach Abstand | — | H12: share of rings as the Längsschnitt per band of distance to the next Bohrung, with interval and n |
+| Datentabelle | only rings that differ from the Längsschnitt; *Als CSV* | the prediction per ring, sortable, 100 per page |
+| GroundTwin-Paket | *Paket (ZIP)* | the package of GroundML and what is in it |
+
+Charts follow the family's dark surface: classes in a fixed order of a palette checked for colour-vision deficiency
+against the surface (`--c1` … `--c6`, *gemischt* neutral grey), thin marks, hairline grids, a tooltip on every mark,
+and every number of a chart also in a table of the same widget.
+
+## 3 Runs
+
+A run takes some seconds (leave-one-borehole-out with 500 trees, bootstrap, H09). **▶ Ausführen** sends the settings;
+the server checks them (`Arbeitsplatz.einstellungen_pruefen`: only the half-widths, error rates, bootstrap sizes and
+learners the core offers, features as a list of columns) and runs `lernen.ausfuehren` in a thread, one run after the
+other. The run reports its steps (`paket`, `referenz`, `bewertung`, `vorhersage`, `h09`, `ausgabe`); the page polls and
+lights the nodes of each step. A changed setting marks the result *stale* until the next run. A leak (a key chosen as a
+feature) ends the run with its message, never with a crash. Each run keeps its settings, its report and its package in
+`<arbeit>/laeufe/<id>/`; opening a package shows its last finished run.
+
+## 4 Handoff from GroundTunnel (`?pkg=`)
+
+GroundTunnel's *Weiter in GroundML* opens `<GroundML>/?pkg=<URL of the manifest>`. The **page** fetches the manifest,
+every file it lists and every inherited package it names (relative paths), and posts them to
+`POST /api/paket/dateien`; the server never fetches (ML8). The package is stored under the hash of its files, checked,
+and selected; a band reports it with *▶ Ausführen*. Without GroundTunnel running, the same package opens as a ZIP.
+
+## 5 Routes
+
+| Route | Use |
+|---|---|
+| `GET /gesund` | health, without password |
+| `GET /api/info` | version, dictionary, addresses of GroundModel and GroundTunnel (`GROUNDML_GROUNDMODEL`, `GROUNDML_GROUNDTUNNEL`), source code |
+| `GET /api/workflow.ows` | the example workflow for Orange |
+| `GET /api/pakete` | packages in the workspace, newest first |
+| `POST /api/paket` | a package as ZIP (field `datei`) |
+| `POST /api/paket/dateien` | a package as single files (`dateien`, their paths in `pfade` as JSON, `quelle`): what the page fetched with `?pkg=` |
+| `POST /api/paket/demo` | the synthetic package P00 |
+| `GET /api/paket/{id}` | what Ground-Paket and Merkmale show (`halbbreite`, `ohne_ungepruefte`) |
+| `DELETE /api/paket/{id}` | remove a package |
+| `POST /api/paket/{id}/lauf` | start a run (`halbbreite`, `merkmale`, `lerner`, `alpha`, `bootstrap`, `ohne_ungepruefte`); 422 for anything the core does not offer |
+| `GET /api/paket/{id}/laeufe` | the runs of a package |
+| `GET /api/lauf/{id}` | state of a run; when finished also settings, report and the prediction per ring |
+| `GET /api/lauf/{id}/paket.zip` | the package of GroundML (for GroundTwin) |
+| `GET /api/lauf/{id}/vorhersage.csv` | the prediction per ring as CSV |
+
+Environment: `GROUNDML_ARBEIT` (workspace), `GROUNDML_MAX_MB` (upload limit, 200), `GROUNDML_PASSWORT` and
+`GROUNDML_BENUTZER` (HTTP Basic for everything but `/gesund`), `GROUNDML_GROUNDMODEL`, `GROUNDML_GROUNDTUNNEL`.
+
+Tests: `tests/test_seite.py` (workspace, API, `?pkg=` files, runs, password, only local files on the page, every route in
+this table).
