@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.0 – 2026-12-09
+
+- **Data Dictionary 0.5.0** (copy from GroundTunnel): every number of the TBM data belongs to the result Themen
+  `ringtabelle` and `bohrungsfenster` (Pressendruck, Pressenweg, Suspension, Schnecke, Schaum, Abbaumasse,
+  Ringspaltverpressung, Lageabweichung, and the derived penetration and speed in the windows). Their role decides
+  whether they may be a feature (`antwort`, `sollwert`) or stay a meta (`kontext`); before, they stayed metas with
+  the hint *nicht im Thema*. Packages must name `ground-dict@0.5`.
+- A sensor with several instances is read as GroundTunnel writes it: `stuetzdruck[oben]_median` (before only
+  `stuetzdruck_median[oben]`, so every instance of Stützdruck or Pressendruck was *nicht im Wörterbuch*).
+- Beispielvortrieb again with the slurry circuit of the Mixschild (package rebuilt by GroundTunnel's chain); a test
+  checks that every column of its tables is in its Thema and that the slurry values are features.
+
 ## 0.5.0 – 2026-12-09
 
 - **Beispielvortrieb, the main example of the Ground Family** ([docs/07](docs/07_example_drive.md), ML20): the package

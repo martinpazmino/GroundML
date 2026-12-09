@@ -2,7 +2,8 @@
 
 Das Woerterbuch gehoert GroundTunnel (dictionary/ground-dict.json dort); GroundML liest eine Kopie derselben Version
 (groundml/daten, Herkunft in docs/04 §3). Eine Spalte der Tabellen von GroundTunnel heisst wie ihre Groesse, mit einem
-Zusatz fuer die Kennzahl je Ring (``tpi_median``, ``tpi_iqr``) oder einer Instanz (``ortsbrust_anteil[Sand]``).
+Zusatz fuer die Kennzahl je Ring (``tpi_median``, ``tpi_iqr``), einer Instanz (``ortsbrust_anteil[Sand]``) oder
+beidem (``stuetzdruck[oben]_median``, wie GroundTunnel es schreibt; ``stuetzdruck_median[oben]`` wird ebenso gelesen).
 """
 from __future__ import annotations
 
@@ -21,13 +22,15 @@ QUELLE = {
     "repository": "martinpazmino/GroundTunnel",
     "dateien": {
         "ground-dict.json": ("dictionary/ground-dict.json",
-                             "a01b58c443af3c47e9d39d9aa1d6b202e0db02f54df0e2f0a3fe6325e6eb5a00"),
+                             "77374c6eba84b63036dff061562732267988e3e973f3345f60164339b862eb72"),
         "ground-package-0.1.schema.json": ("schemas/ground-package-0.1.schema.json",
                                            "8737dc31385b8c25cdf1394fb2e9cdedcb81a16f580f2ebc8ad124ff67f43c2b"),
     },
 }
 ZUSAETZE = ("median", "iqr")
 _SPALTE = re.compile(r"^(?P<id>[a-z][a-z0-9_]*?)(?:_(?P<zusatz>median|iqr))?(?:\[(?P<instanz>[^\]]+)\])?$")
+# so schreibt GroundTunnel die Kennzahl einer Instanz: erst die Instanz, dann der Zusatz (stuetzdruck[oben]_median)
+_SPALTE_INSTANZ_ZUSATZ = re.compile(r"^(?P<id>[a-z][a-z0-9_]*)\[(?P<instanz>[^\]]+)\]_(?P<zusatz>median|iqr)$")
 
 
 class WoerterbuchFehler(ValueError):
@@ -76,7 +79,7 @@ class Woerterbuch:
         g = self._groessen.get(name)
         if g is not None:
             return g, None, None
-        m = _SPALTE.match(name)
+        m = _SPALTE.match(name) or _SPALTE_INSTANZ_ZUSATZ.match(name)
         if not m:
             return None, None, None
         g = self._groessen.get(m["id"])

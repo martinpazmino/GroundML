@@ -34,6 +34,17 @@ def test_paket_gueltig_mit_kette_und_schichtberichten():
     assert [k for k, v in herkunft["bohrungen"].items() if not v["geprueft"]] == ["BK 7"]
 
 
+@pytest.mark.parametrize("thema", ["ringtabelle", "bohrungsfenster"])
+def test_jede_spalte_von_groundtunnel_steht_in_ihrem_thema(thema):
+    """Woerterbuch 0.5.0: jede Zahl der TBM-Daten gehoert zu den Ergebnisthemen; der Suspensionskreislauf des
+    Mixschilds darf Merkmal sein (antwort, sollwert), statt nur Meta mit dem Hinweis "nicht im Thema" zu bleiben."""
+    from groundml.tabellen import rollen
+    r = rollen(pd.read_parquet(BEISPIEL_ORDNER / "tabellen" / f"{thema}.parquet"), thema, merkmale="alle")
+    assert r.hinweise == []
+    assert {f"suspension_{g}_median" for g in ("dichte_zulauf", "dichte_ablauf", "durchfluss_zulauf",
+                                               "durchfluss_ablauf")} <= set(r.merkmale)
+
+
 def test_lauf_bringt_jede_ursache_an_ihren_platz(bericht):
     b, ziel = bericht
     assert b["hinweise"] == [] or all("Zusammensetzung" in h for h in b["hinweise"]), b["hinweise"]

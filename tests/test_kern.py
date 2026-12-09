@@ -22,7 +22,7 @@ from tests.groundtunnel import groundtunnel_ordner
 # --- Woerterbuch ---------------------------------------------------------------------------------------------------
 def test_woerterbuch_version_und_spalten():
     w = standard()
-    assert w.kennung == "ground-dict@0.4"
+    assert w.kennung == "ground-dict@0.5"
     g, zusatz, inst = w.spalte("tpi_median")
     assert (g.id, zusatz, inst, g.rolle) == ("tpi", "median", None, "antwort")
     assert w.spalte("se_rot_iqr")[0].id == "se_rot" and w.spalte("se_rot_iqr")[1] == "iqr"
@@ -30,6 +30,12 @@ def test_woerterbuch_version_und_spalten():
     assert g.id == "ortsbrust_anteil" and inst == "Quartärer Sand"
     assert w.spalte("fenster_id")[0].rolle == "schluessel"
     assert w.spalte("erfunden_median") == (None, None, None)
+    # eine Instanz mit Kennzahl: GroundTunnel schreibt sie als stuetzdruck[oben]_median (docs/07 §1 dort)
+    for name in ("stuetzdruck[oben]_median", "stuetzdruck_median[oben]"):
+        g, zusatz, inst = w.spalte(name)
+        assert (g.id, zusatz, inst, g.rolle) == ("stuetzdruck", "median", "oben", "sollwert"), name
+    assert w.spalte("pressendruck[Gruppe A]_iqr")[:2] == (w.groesse("pressendruck"), "iqr")
+    assert w.spalte("erfunden[oben]_median") == (None, None, None)
     # dieselbe Groesse: im Bohrungsfenster Beobachtung, im Ring Prognose
     e = w.groesse("ortsbrust_einheit")
     assert e.klasse_in("bohrungsfenster") == "beobachtung" and e.klasse_in("ringtabelle") == "prognose"
@@ -37,8 +43,8 @@ def test_woerterbuch_version_und_spalten():
 
 def test_woerterbuch_versionen_passen():
     w = standard()
-    assert w.passt("ground-dict@0.4") and w.passt("ground-dict@0.4.0")
-    assert not w.passt("ground-dict@0.3") and not w.passt("ground-dict@0.5") and not w.passt("x")
+    assert w.passt("ground-dict@0.5") and w.passt("ground-dict@0.5.0")
+    assert not w.passt("ground-dict@0.4") and not w.passt("ground-dict@0.6") and not w.passt("x")
     eins = Woerterbuch({**w.daten, "version": "1.2.0"})
     assert eins.passt("ground-dict@1.1") and eins.passt("ground-dict@1.2") and not eins.passt("ground-dict@1.3")
 
@@ -109,13 +115,13 @@ def test_spalten_ausserhalb_des_woerterbuchs_oder_themas(p00_paket):
     """Eine Spalte ohne Groesse oder mit einer Groesse eines anderen Themas ist nie Merkmal, nur Meta mit Hinweis."""
     f = p00_paket.tabelle("bohrungsfenster").copy()
     f["erfunden"] = 1.0
-    f["pressendruck_median"] = 1.0                     # Groesse der TBM-Daten, nicht des Bohrungsfensters
+    f["abstand_bohrung"] = 1.0                         # Groesse der Ringtabelle, nicht des Bohrungsfensters
     r = tb.rollen(f, "bohrungsfenster", klasse=tb.KLASSE, merkmale="alle")
-    assert "erfunden" not in r.merkmale and "pressendruck_median" not in r.merkmale and "tpi_median" in r.merkmale
+    assert "erfunden" not in r.merkmale and "abstand_bohrung" not in r.merkmale and "tpi_median" in r.merkmale
     assert any(h == "nicht im Wörterbuch, nur Meta: erfunden" for h in r.hinweise)
-    assert any("nicht im Thema bohrungsfenster" in h and "pressendruck_median" in h for h in r.hinweise)
+    assert any("nicht im Thema bohrungsfenster" in h and "abstand_bohrung" in h for h in r.hinweise)
     with pytest.raises(tb.LeckageFehler, match="gehört nicht zum Thema"):
-        tb.rollen(f, "bohrungsfenster", klasse=tb.KLASSE, merkmale=["tpi_median", "pressendruck_median"])
+        tb.rollen(f, "bohrungsfenster", klasse=tb.KLASSE, merkmale=["tpi_median", "abstand_bohrung"])
 
 
 def test_leckage_wird_abgewiesen(p00_paket):

@@ -39,7 +39,9 @@ topic *Observation, Interpretation, Prediction*; H11.
   prediction in `ringtabelle`. A label from the Längsschnitt or from clustering the same machine data is circular
   (Zeng 2026, Zhai 2022).
 - A column that is not in the dictionary, or whose Größe does not belong to the table's Thema, becomes a meta column
-  with a hint, never silently a feature (dictionary 0.4.0: every column GroundTunnel writes is in its Thema).
+  with a hint, never silently a feature (dictionary 0.4.0: every column GroundTunnel writes is in its Thema; 0.5.0:
+  also the median and IQR of every sensor of the TBM data, so a slurry or EPB sensor is a feature by its role).
+  A sensor with several instances is read as GroundTunnel writes it, `stuetzdruck[oben]_median`.
 - Scaling and imputation are fitted inside each fold on the training part (Orange preprocessors), never on all data.
 - Features whose formula contains the target leak (SE, FPI, F/p when predicting F; Gunduz 2026). The current task is a
   class, so the indices are allowed; a regression task has to check this (M6).
