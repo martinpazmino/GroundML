@@ -36,7 +36,7 @@ from .woerterbuch import Woerterbuch, standard
 
 LOG = logging.getLogger(__name__)
 ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
-LERNER = {"lr": "Logistische Regression (L2)", "rf": "Random Forest"}
+LERNER = {"lda": "LDA (Schrumpfung)", "lr": "Logistische Regression (L2)", "rf": "Random Forest"}
 HALBBREITEN = (2.0, 5.0, 10.0)
 ALPHAS = (0.1, 0.2, 0.3)
 BOOTSTRAPS = (200, 500, 1000)

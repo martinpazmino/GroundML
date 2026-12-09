@@ -55,6 +55,9 @@ def test_groundml_liest_das_paket_von_groundtunnel(gt_paket):
     assert p.kette() == ["ground-tunnel", "ground-model"]
     herkunft = p.herkunft("ground-model")
     assert herkunft["bohrungen"]["B2"]["geprueft"] is False
+    sb = p.tabelle("schichtberichte")                    # GroundTunnel GT26: nur Zeit, Ring, Station, Taetigkeit
+    assert sb is not None and {"ring_von", "ring_bis", "taetigkeit"} <= set(sb.columns)
+    assert not {"schicht", "bemerkung", "stillstandsgrund", "geologie_beobachtet"} & set(sb.columns)
 
 
 def test_groundml_lernt_und_gibt_weiter(gt_paket, tmp_path):
@@ -66,6 +69,8 @@ def test_groundml_lernt_und_gibt_weiter(gt_paket, tmp_path):
     modelle = {z["modell"]: z for z in b["bewertung"]}
     assert "Baseline: Längsschnitt ohne diese Bohrung" in modelle
     assert modelle["Längsschnitt wie gezeichnet (nicht unabhängig)"]["huerde"] is False
+    z = b["band"]["zusammenfassung"]                      # M5 mit den echten Schichtberichten von GroundTunnel
+    assert z["berichte"] and z["abdeckung_berichte"] > 0.9 and sum(z["je_klasse"].values()) == z["ausserhalb"]
     m = json.loads((tmp_path / "ml" / pk.MANIFEST).read_text(encoding="utf-8"))
     assert (m["from"], m["next"]) == ("ground-ml", "ground-twin")
     assert pk.lesen(tmp_path / "ml").kette() == ["ground-ml", "ground-tunnel", "ground-model"]

@@ -5,51 +5,71 @@
 
 const zustand = {
   info: null, pakete: [], paket: null, ansicht: null, ansichtFehler: null,
-  einstellungen: { halbbreite: 5, ohne_ungepruefte: false, merkmale: null, lerner: ["lr", "rf"], alpha: 0.2, bootstrap: 500 },
+  einstellungen: { halbbreite: 5, ohne_ungepruefte: false, merkmale: null, lerner: ["lda", "lr", "rf"], alpha: 0.2, bootstrap: 500 },
   lauf: null, ergebnis: null, veraltet: true, auto: false, offen: "paket", positionen: {},
 };
 
 // ---- Widgets und Kanäle (wie der Beispiel-Workflow für Orange, groundml/workflows) --------------------------------
 const KATEGORIEN = [
   { id: "daten", name: "Daten" }, { id: "auswahl", name: "Auswahl" }, { id: "modell", name: "Modell" },
-  { id: "bewertung", name: "Bewertung" }, { id: "vorhersage", name: "Vorhersage" }, { id: "ausgabe", name: "Ausgabe" },
+  { id: "bewertung", name: "Bewertung" }, { id: "vorhersage", name: "Vorhersage" }, { id: "pruefung", name: "Prüfung" },
+  { id: "ausgabe", name: "Ausgabe" },
 ];
 const KNOTEN = [
-  { id: "paket", name: "Ground-Paket", kat: "daten", icon: "paket", x: 110, y: 330,
-    zweck: "Paket von GroundTunnel lesen: Bohrungsfenster als Referenz, Ringe als unsicherer Teil" },
-  { id: "tabelle", name: "Datentabelle", kat: "daten", icon: "tabelle", x: 1010, y: 330,
-    zweck: "Vorhersage je Ring als Tabelle, sortierbar, als CSV" },
-  { id: "merkmale", name: "Merkmale", kat: "auswahl", icon: "merkmale", x: 300, y: 210,
+  { id: "paket", name: "Ground-Paket", kat: "daten", icon: "paket", x: 110, y: 340,
+    zweck: "Paket von GroundTunnel lesen: Bohrungsfenster als Referenz, Ringe als unsicherer Teil, Schichtberichte" },
+  { id: "tabelle", name: "Datentabelle", kat: "daten", icon: "tabelle", x: 1070, y: 360,
+    zweck: "Vorhersage und Prüfung je Ring als Tabelle, sortierbar, als CSV" },
+  { id: "merkmale", name: "Merkmale", kat: "auswahl", icon: "merkmale", x: 320, y: 200,
     zweck: "Welche Spalten Merkmal sein dürfen: Rollen aus dem Data Dictionary, Schlüssel und Labels nie" },
-  { id: "lr", name: "Logistische Regression", kat: "modell", icon: "lr", x: 300, y: 75, lerner: true,
+  { id: "kennwerte", name: "Kennzahlen je Klasse", kat: "auswahl", icon: "kennwerte", x: 580, y: 320,
+    zweck: "Welche Kennzahl die Klassen trennt (Cliff's delta) und wo sich die Antwort ändert (PELT, H04)" },
+  { id: "lda", name: "LDA", kat: "modell", icon: "lda", x: 170, y: 70, lerner: true,
+    zweck: "Lineare Diskriminanzanalyse mit Schrumpfung, das einfachste Modell (D7.2)" },
+  { id: "lr", name: "Logistische Regression", kat: "modell", icon: "lr", x: 320, y: 70, lerner: true,
     zweck: "L2, ausgeglichene Klassengewichte, Normalisierung je Fold" },
-  { id: "rf", name: "Random Forest", kat: "modell", icon: "rf", x: 460, y: 75, lerner: true,
+  { id: "rf", name: "Random Forest", kat: "modell", icon: "rf", x: 470, y: 70, lerner: true,
     zweck: "500 Bäume, ausgeglichene Klassengewichte" },
-  { id: "bewertung", name: "Ground-Bewertung", kat: "bewertung", icon: "bewertung", x: 550, y: 210,
+  { id: "zusammensetzung", name: "Zusammensetzung", kat: "modell", icon: "zusammensetzung", x: 580, y: 470,
+    zweck: "Anteile der Einheiten an der Ortsbrust als Regression statt einer Klasse (M6)" },
+  { id: "bewertung", name: "Ground-Bewertung", kat: "bewertung", icon: "bewertung", x: 580, y: 200,
     zweck: "Leave-one-borehole-out, Baselines als Hürde, Intervalle über Bohrungen, Ein-Standardfehler-Regel" },
-  { id: "konfusion", name: "Konfusionsmatrix", kat: "bewertung", icon: "konfusion", x: 780, y: 75,
+  { id: "konfusion", name: "Konfusionsmatrix", kat: "bewertung", icon: "konfusion", x: 820, y: 70,
     zweck: "Beobachtet gegen vorhergesagt, je Fenster einer Bohrung" },
-  { id: "h09", name: "Zufall gegen Bohrung", kat: "bewertung", icon: "h09", x: 780, y: 210,
+  { id: "h09", name: "Zufall gegen Bohrung", kat: "bewertung", icon: "h09", x: 820, y: 185,
     zweck: "Wie sehr zufällige Splits der Ringe das Ergebnis schönen (H09)" },
-  { id: "vorhersage", name: "Ground-Vorhersage", kat: "vorhersage", icon: "vorhersage", x: 780, y: 350,
-    zweck: "Je Ring: Klasse, konforme Menge, Bereich der Anwendbarkeit" },
-  { id: "ringe", name: "Ringe über Station", kat: "vorhersage", icon: "ringe", x: 1010, y: 110,
+  { id: "robustheit", name: "Robustheit", kat: "bewertung", icon: "robustheit", x: 820, y: 300,
+    zweck: "NNDM statt leave-one-borehole-out, verschachtelte Kreuzvalidierung, Permutationswichtigkeit (M4)" },
+  { id: "vorhersage", name: "Ground-Vorhersage", kat: "vorhersage", icon: "vorhersage", x: 820, y: 410,
+    zweck: "Je Ring: Klasse, konforme Menge, Bereich der Anwendbarkeit (nach Wichtigkeit gewichtet)" },
+  { id: "band", name: "Erwartungsband", kat: "pruefung", icon: "band", x: 350, y: 580,
+    zweck: "P10–P90 einer Antwort je Klasse aus den Ringen der Bohrungsfenster, konform ausgeglichen (M5)" },
+  { id: "abweichung", name: "Abweichungsprüfung", kat: "pruefung", icon: "abweichung", x: 640, y: 580,
+    zweck: "Ringe außerhalb des Bands: Maschine → Betrieb → unerklärt, vereinbar mit Geologie (H10)" },
+  { id: "ringe", name: "Ringe über Station", kat: "vorhersage", icon: "ringe", x: 1070, y: 100,
     zweck: "Vorhersage, Längsschnitt und Bohrungen entlang der Achse" },
-  { id: "abstand", name: "Übereinstimmung nach Abstand", kat: "vorhersage", icon: "abstand", x: 1010, y: 220,
+  { id: "abstand", name: "Übereinstimmung nach Abstand", kat: "vorhersage", icon: "abstand", x: 1070, y: 230,
     zweck: "Wie oft die Vorhersage dem Längsschnitt folgt, nach Abstand zur nächsten Bohrung (H12)" },
-  { id: "twin", name: "GroundTwin-Paket", kat: "ausgabe", icon: "twin", x: 1010, y: 440,
-    zweck: "Paket von GroundML (Vorhersage, Bewertung, ganze Kette) für GroundTwin" },
+  { id: "twin", name: "GroundTwin-Paket", kat: "ausgabe", icon: "twin", x: 1070, y: 500,
+    zweck: "Paket von GroundML (Vorhersage, Prüfung, Bewertung, ganze Kette) für GroundTwin" },
 ];
 const VERBINDUNGEN = [
-  ["paket", "merkmale", "Referenz"], ["merkmale", "bewertung", "Referenz"], ["lr", "bewertung", "Lerner"],
+  ["paket", "merkmale", "Referenz"], ["merkmale", "bewertung", "Referenz"], ["merkmale", "kennwerte", "Referenz"],
+  ["merkmale", "zusammensetzung", "Referenz"], ["lda", "bewertung", "Lerner"], ["lr", "bewertung", "Lerner"],
   ["rf", "bewertung", "Lerner"], ["bewertung", "konfusion", "Ergebnisse"], ["bewertung", "h09", "Ergebnisse"],
-  ["bewertung", "vorhersage", "Modell"], ["paket", "vorhersage", "Ringe"], ["vorhersage", "ringe", "Vorhersage"],
-  ["vorhersage", "abstand", "Vorhersage"], ["vorhersage", "tabelle", "Vorhersage"], ["vorhersage", "twin", "Paket"],
+  ["bewertung", "robustheit", "Ergebnisse"], ["bewertung", "vorhersage", "Modell"], ["paket", "vorhersage", "Ringe"],
+  ["vorhersage", "ringe", "Vorhersage"], ["vorhersage", "abstand", "Vorhersage"], ["vorhersage", "tabelle", "Vorhersage"],
+  ["vorhersage", "twin", "Paket"], ["paket", "band", "Ringe"], ["band", "abweichung", "Band"],
+  ["abweichung", "twin", "Prüfung"], ["zusammensetzung", "twin", "Anteile"],
 ];
-const SCHRITT_KNOTEN = { paket: ["paket"], referenz: ["merkmale"], bewertung: ["lr", "rf", "bewertung", "konfusion"],
-  vorhersage: ["vorhersage", "ringe", "abstand", "tabelle"], h09: ["h09"], ausgabe: ["twin"] };
-const SCHRITT_TEXT = { paket: "Paket lesen", referenz: "Referenz und Merkmale", bewertung: "Bewertung (leave-one-borehole-out)",
-  vorhersage: "Vorhersage je Ring", h09: "Zufall gegen Bohrung (H09)", ausgabe: "Paket schreiben" };
+const SCHRITT_KNOTEN = { paket: ["paket"], referenz: ["merkmale"], kennwerte: ["kennwerte"],
+  bewertung: ["lda", "lr", "rf", "bewertung", "konfusion"], robustheit: ["robustheit"],
+  vorhersage: ["vorhersage", "ringe", "abstand", "tabelle"], band: ["band", "abweichung"],
+  zusammensetzung: ["zusammensetzung"], h09: ["h09"], ausgabe: ["twin"] };
+const SCHRITT_TEXT = { paket: "Paket lesen", referenz: "Referenz und Merkmale", kennwerte: "Kennzahlen je Klasse",
+  bewertung: "Bewertung (leave-one-borehole-out)", robustheit: "Robustheit (NNDM, verschachtelt, Wichtigkeit)",
+  vorhersage: "Vorhersage je Ring", band: "Erwartungsband und Abweichungsprüfung", zusammensetzung: "Zusammensetzung",
+  h09: "Zufall gegen Bohrung (H09)", ausgabe: "Paket schreiben" };
 const SYMBOLE = {
   paket: "M4 8l8-4 8 4v8l-8 4-8-4z M4 8l8 4 8-4 M12 12v8",
   merkmale: "M4 6h2 M9 6h11 M4 12h2 M9 12h11 M4 18h2 M9 18h11",
@@ -62,6 +82,12 @@ const SYMBOLE = {
   ringe: "M2 12h20 M6 7v10 M10 7v10 M14 7v10 M18 7v10",
   abstand: "M5 20V7 M10 20v-9 M15 20v-6 M20 20v-3",
   tabelle: "M4 5h16v14H4z M4 10h16 M4 15h16 M10 5v14",
+  lda: "M3 20L20 3 M5 8a2 2 0 1 0 0.1 0 M9 5a2 2 0 1 0 0.1 0 M15 17a2 2 0 1 0 0.1 0 M18 13a2 2 0 1 0 0.1 0",
+  kennwerte: "M4 20V10 M9 20V4 M14 20v-7 M19 20v-4 M3 20h18",
+  robustheit: "M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z M9 12l2 2 4-4",
+  zusammensetzung: "M12 12V3a9 9 0 0 1 9 9z M12 12h9a9 9 0 1 1-9-9z",
+  band: "M3 9c4-3 7 2 10-1s5-2 8 0 M3 16c4-3 7 2 10-1s5-2 8 0 M3 12.5h2 M8 12h2 M14 12h2 M19 12.5h2",
+  abweichung: "M3 12h4l2-6 3 12 2-6h7 M18 4l3 3 M21 4l-3 3",
   twin: "M14 4h6v6 M20 4l-9 9 M18 14v6H4V6h6",
 };
 
@@ -128,7 +154,7 @@ const tooltip = { el: null };
 function tipp(ereignis, inhalt) {
   const t = $("tooltip");
   t.textContent = "";
-  t.append(...(Array.isArray(inhalt) ? inhalt : [inhalt]));
+  t.append(...(Array.isArray(inhalt) ? inhalt : [inhalt]).filter((x) => x !== null && x !== undefined && x !== false));
   t.hidden = false;
   const b = t.getBoundingClientRect();
   let x = ereignis.clientX + 14, y = ereignis.clientY + 14;
@@ -156,7 +182,7 @@ function sichtbar(k) { return !k.lerner || zustand.einstellungen.lerner.includes
 function knotenZustand(id) {
   if (!zustand.paket) return id === "paket" ? "" : "leer";
   if (id === "paket") return zustand.ansichtFehler ? "fehler" : zustand.ansicht && zustand.ansicht.hinweise.length ? "warn" : "ok";
-  if (id === "merkmale" || id === "lr" || id === "rf") return zustand.ansicht ? "ok" : "leer";
+  if (["merkmale", "lda", "lr", "rf"].includes(id)) return zustand.ansicht ? "ok" : "leer";
   const lauf = zustand.lauf;
   if (lauf && (lauf.zustand === "laeuft" || lauf.zustand === "wartet")) {
     const reihe = lauf.schritte || Object.keys(SCHRITT_KNOTEN);
@@ -169,7 +195,10 @@ function knotenZustand(id) {
   if (zustand.veraltet) return "veraltet";
   const b = zustand.ergebnis.bericht;
   if (id === "bewertung" && !b.gewaehlt) return "warn";
-  if (["vorhersage", "ringe", "abstand", "tabelle", "h09"].includes(id) && !b.gewaehlt) return "leer";
+  if (["vorhersage", "ringe", "abstand", "h09"].includes(id) && !b.gewaehlt) return "leer";
+  if (["band", "abweichung"].includes(id) && !(b.band && b.band.groesse)) return "leer";
+  if (id === "abweichung" && b.band.zusammenfassung.je_klasse.geologie_moeglich > 0) return "warn";
+  if (id === "zusammensetzung") return !b.zusammensetzung ? "leer" : b.zusammensetzung.gewaehlt ? "ok" : "warn";
   return "ok";
 }
 function knotenUnter(id) {
@@ -184,6 +213,26 @@ function knotenUnter(id) {
       return g ? `★ ${kurz(g.modell)} ${zahl(g.balanced_accuracy)}` : "keins über der Hürde";
     }
     case "konfusion": return b ? `${b.fenster} Fenster` : "";
+    case "kennwerte": {
+      const m = b && b.kennwerte && b.kennwerte.effektstaerken.merkmale[0];
+      return m ? `${merkmalKurz(m.merkmal)} |δ| ${zahl(m.mittel_abs_delta)}` : "";
+    }
+    case "robustheit": {
+      const n = b && b.robustheit && b.robustheit.nndm;
+      if (!n) return b ? "ohne NNDM" : "";
+      return n.entfernt === 0 ? "NNDM = LOBO" : n.bewertung ? `NNDM ${signiert(n.bewertung.unterschied)}` : `NNDM −${n.entfernt}`;
+    }
+    case "band": return b && b.band && b.band.groesse ? `${merkmalKurz(b.band.groesse)} · ${Object.keys(b.band.baender[b.band.groesse]).length} Klassen` : "";
+    case "abweichung": {
+      const z = b && b.band && b.band.zusammenfassung;
+      return z ? `${z.ausserhalb} außerhalb · ${z.je_klasse.geologie_moeglich} ⚑` : "";
+    }
+    case "zusammensetzung": {
+      const z = b && b.zusammensetzung;
+      if (!z) return b ? "keine Anteile" : "";
+      const g = z.bewertung.find((r) => r.modell === z.gewaehlt);
+      return g ? `★ ${kurz(g.modell)} MAE ${zahl(g.mae)}` : "keins unter der Baseline";
+    }
     case "h09": return b && b.zufall_gegen_bohrung ? `geschönt ${signiert(b.zufall_gegen_bohrung.schoenung.balanced_accuracy)}` : "";
     case "vorhersage": return b && b.anwendbarkeit ? `${b.anwendbarkeit.ringe_innen}/${b.anwendbarkeit.ringe} anwendbar` : "";
     case "ringe": return e ? `${e.ringe.length} Ringe` : "";
@@ -193,11 +242,14 @@ function knotenUnter(id) {
     default: return "";
   }
 }
-const kurz = (name) => ({ "Logistische Regression (L2)": "LR", "Random Forest": "RF" }[name] || name);
+const kurz = (name) => ({ "Logistische Regression (L2)": "LR", "Random Forest": "RF", "LDA (Schrumpfung)": "LDA",
+  "Ridge (L2)": "Ridge", "Random Forest (Regression)": "RF" }[name] || name);
+const merkmalKurz = (s) => String(s || "").replace(/_median$/, "").replace("_", " ");
 const signiert = (x) => (x === null || x === undefined ? "–" : `${x >= 0 ? "+" : ""}${x.toFixed(2)}`);
+const signiertGanz = (x) => (x === null || x === undefined ? "–" : `${x > 0 ? "+" : ""}${x}`);
 
 // ---- Canvas ---------------------------------------------------------------------------------------------------------
-const BREITE = 1180, HOEHE = 510, R = 30;
+const BREITE = 1180, HOEHE = 650, R = 30;
 function position(k) { return zustand.positionen[k.id] || { x: k.x, y: k.y }; }
 function leinwandZeichnen() {
   const s = $("leinwand");
@@ -268,7 +320,7 @@ function ziehbar(g, k) {
     if (!start) return;
     const bewegt = start.bewegt;
     start = null;
-    if (bewegt) speichernLokal("positionen.v2", zustand.positionen);
+    if (bewegt) speichernLokal("positionen.v3", zustand.positionen);
     else oeffnen(k.id);
   });
 }
@@ -474,13 +526,13 @@ async function uebernehmen(url) {
 
 // ---- Start ----------------------------------------------------------------------------------------------------------
 async function start() {
-  zustand.positionen = ladenLokal("positionen.v2", {});
+  zustand.positionen = ladenLokal("positionen.v3", {});
   zustand.auto = ladenLokal("auto", false);
   zustand.offen = ladenLokal("offen", "paket");
   if (!KNOTEN.some((k) => k.id === zustand.offen)) zustand.offen = "paket";
   zustand.einstellungen = { ...zustand.einstellungen, ...ladenLokal("einstellungen", {}) };
   $("filter").addEventListener("input", kastenZeichnen);
-  $("positionen").addEventListener("click", (e) => { e.preventDefault(); zustand.positionen = {}; speichernLokal("positionen.v2", {}); leinwandZeichnen(); });
+  $("positionen").addEventListener("click", (e) => { e.preventDefault(); zustand.positionen = {}; speichernLokal("positionen.v3", {}); leinwandZeichnen(); });
   try {
     zustand.info = await api("/api/info");
   } catch (err) {

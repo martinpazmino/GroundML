@@ -161,6 +161,9 @@ const WIDGETS = {
   // ------------------------------------------------------------------ Lerner
   lr(steuerung, haupt, fuss) { lernerFenster("lr", steuerung, haupt, fuss, [["Regularisierung", "L2, C = 1"], ["Klassengewichte", "ausgeglichen"],
     ["Vorverarbeitung", "Imputation und Normalisierung je Fold, nur auf den Lerndaten"], ["Iterationen", "höchstens 1000"]]); },
+  lda(steuerung, haupt, fuss) { lernerFenster("lda", steuerung, haupt, fuss, [["Löser", "lsqr mit Schrumpfung der Kovarianz (Ledoit-Wolf)"],
+    ["Annahme", "eine gemeinsame Kovarianz für alle Klassen: wenige Parameter, stabil bei wenigen Fenstern"],
+    ["Vorverarbeitung", "Imputation je Fold, nur auf den Lerndaten"], ["Rolle", "das einfachste Modell (D7.2 M1); die Ein-Standardfehler-Regel zieht es vor"]]); },
   rf(steuerung, haupt, fuss) { lernerFenster("rf", steuerung, haupt, fuss, [["Bäume", "500"], ["Klassengewichte", "ausgeglichen"],
     ["Zufall", "Startwert 0 (wiederholbar)"], ["Übrige", "Voreinstellungen (Probst et al. 2019)"]]); },
 
@@ -274,15 +277,17 @@ const WIDGETS = {
   // ------------------------------------------------------------------ Datentabelle
   tabelle(steuerung, haupt, fuss) {
     ergebnisOder(haupt, (erg, b) => {
-      const spalten = ["ring", "station_schneidrad", "vorhersage", "konforme_menge", "anwendbar", "di", "laengsschnitt_einheit", "naechste_bohrung", "abstand_bohrung"]
+      const spalten = ["ring", "station_schneidrad", "vorhersage", "konforme_menge", "anwendbar", "di", "laengsschnitt_einheit", "band_wert", "band_flag", "abweichung", "naechste_bohrung", "abstand_bohrung"]
         .filter((s) => erg.ringe.length && s in erg.ringe[0]);
       zustand.sortierung = zustand.sortierung || { spalte: "ring", auf: true };
-      const nurAbweichung = !!zustand.nurAbweichung;
+      const nurAbweichung = !!zustand.nurAbweichung, nurBand = !!zustand.nurBand;
       const cb = el("input", { type: "checkbox", onchange: (ev) => { zustand.nurAbweichung = ev.target.checked; zustand.seite = 0; fensterZeigen(); } });
       cb.checked = nurAbweichung;
-      steuerung.append(gruppe("Filter", el("label", {}, cb, "nur Ringe, die vom Längsschnitt abweichen")),
+      const cb2 = el("input", { type: "checkbox", onchange: (ev) => { zustand.nurBand = ev.target.checked; zustand.seite = 0; fensterZeigen(); } });
+      cb2.checked = nurBand;
+      steuerung.append(gruppe("Filter", el("label", {}, cb, "nur Ringe, die vom Längsschnitt abweichen"), el("label", {}, cb2, "nur Ringe außerhalb des Bands")),
         gruppe("Ausgabe", el("a", { klasse: "knopf zweit klein", href: `/api/lauf/${erg.zustand.id}/vorhersage.csv`, download: "", text: "Als CSV" })));
-      let zeilen = erg.ringe.filter((r) => !nurAbweichung || (r.vorhersage && r.vorhersage !== r.laengsschnitt_einheit));
+      let zeilen = erg.ringe.filter((r) => (!nurAbweichung || (r.vorhersage && r.vorhersage !== r.laengsschnitt_einheit)) && (!nurBand || r.band_flag === "ja"));
       const { spalte, auf } = zustand.sortierung;
       zeilen = [...zeilen].sort((a, c) => { const x = a[spalte], y = c[spalte]; return (x === y ? 0 : x === null ? 1 : y === null ? -1 : x < y ? -1 : 1) * (auf ? 1 : -1); });
       const proSeite = 100, seiten = Math.max(1, Math.ceil(zeilen.length / proSeite));
@@ -291,7 +296,7 @@ const WIDGETS = {
       const kopf = el("tr", {}, spalten.map((s) => el("th", {}, el("button", { type: "button", onclick: () => {
         zustand.sortierung = { spalte: s, auf: zustand.sortierung.spalte === s ? !zustand.sortierung.auf : true }; fensterZeigen(); },
         text: s + (s === spalte ? (auf ? " ▲" : " ▼") : "") }))));
-      const zahlSp = (s) => ["ring", "station_schneidrad", "di", "abstand_bohrung"].includes(s);
+      const zahlSp = (s) => ["ring", "station_schneidrad", "di", "abstand_bohrung", "band_wert"].includes(s);
       haupt.append(el("div", { klasse: "tabelle-rahmen", stil: "max-height:520px" }, el("table", { klasse: "tabelle" }, el("thead", {}, kopf),
         el("tbody", {}, teil.map((r) => el("tr", {}, spalten.map((s) => el("td", { klasse: zahlSp(s) ? "z" : "" },
           ["vorhersage", "laengsschnitt_einheit"].includes(s) ? klasseChip(r[s], b.klassen) : typeof r[s] === "number" && !Number.isInteger(r[s]) ? zahl(r[s], s === "di" ? 2 : 1) : String(r[s] ?? "–")))))))));
@@ -313,12 +318,180 @@ const WIDGETS = {
         el("dt", { text: "Lauf" }), el("dd", { text: `${erg.zustand.id} · ${erg.zustand.fertig || ""}` }),
         el("dt", { text: "Einstellungen" }), el("dd", { text: `±${erg.einstellungen.halbbreite} m · Merkmale ${b.merkmale.join(", ")} · Irrtum ${Math.round(erg.einstellungen.alpha * 100)} % · Bootstrap ${erg.einstellungen.bootstrap}` })));
       haupt.append(tabelle(["Datei", "Typ", "Inhalt"], [
-        ["vorhersage.parquet", "Vorhersage", "je Ring: Klasse, Wahrscheinlichkeiten, konforme Menge, DI, anwendbar, Längsschnitt"],
-        ["bewertung.json", "Bewertung", "Fenster, Ausschlüsse, Modelle und Baselines mit Intervallen, Wahl, Regeln, Vorhersage je Fenster"],
+        ["vorhersage.parquet", "Vorhersage", "je Ring: Klasse, Wahrscheinlichkeiten, konforme Menge, DI, anwendbar, Längsschnitt; Band, Abweichung mit Ursache und Beleg; Anteile, wenn ein Modell die Hürde schlägt"],
+        ["bewertung.json", "Bewertung", "Fenster, Ausschlüsse, Modelle und Baselines mit Intervallen, Wahl, Regeln, Vorhersage je Fenster; Kennzahlen je Klasse, Robustheit, Bänder, Läufe, Zusammensetzung"],
         ["geerbt/ground-tunnel/…", "(inherits)", "das gelesene Paket mit seinen Dateien und seinem Erbe aus GroundModel"]]));
       haupt.append(el("p", { klasse: "hinweis info", text: "Die Vorhersage ist eine Prognose (Klasse prognose im Wörterbuch): sie ersetzt keine Beobachtung und korrigiert weder Gutachten noch Längsschnitt." }));
     });
   },
+  // ------------------------------------------------------------------ Kennzahlen je Klasse (RQ1)
+  kennwerte(steuerung, haupt, fuss) {
+    steuerung.append(gruppe("Effektstärke", el("p", { klasse: "klein", stil: "margin:0", text: "Cliff's delta je Kennzahl und Klassenpaar auf den Fenstern (das Fenster ist die Einheit), mit 95-%-Bootstrap über die Fenster jeder Klasse. Keine p-Werte (D6.4)." })),
+      gruppe("Wechselpunkte", el("p", { klasse: "klein", stil: "margin:0", text: "PELT auf der Antwort entlang der Ringe, kleinster Abschnitt 5 Ringe, Strafe f·σ²·ln n mit f = 25 (auf P00 gewählt), Empfindlichkeit 12 und 40. Ein Wechselpunkt ist ein Wechsel im Mittel, keine Ursache." })));
+    ergebnisOder(haupt, (erg, b) => {
+      const e = b.kennwerte && b.kennwerte.effektstaerken;
+      if (!e || !e.merkmale.length) { haupt.append(leer("Keine Effektstärken: zu wenige Fenster je Klasse.")); return; }
+      const merkmale = e.merkmale.map((m) => m.merkmal);
+      zustand.kwMerkmal = merkmale.includes(zustand.kwMerkmal) ? zustand.kwMerkmal : merkmale[0];
+      steuerung.append(gruppe("Kennzahl im Diagramm", el("select", { onchange: (ev) => { zustand.kwMerkmal = ev.target.value; fensterZeigen(); } },
+        merkmale.map((m) => el("option", { value: m, text: m, selected: m === zustand.kwMerkmal })))));
+      haupt.append(el("h3", { text: "Welche Kennzahl trennt die Klassen? Mittleres |δ| über die Klassenpaare" }));
+      haupt.append(balkenDiagramm(haupt, e.merkmale.map((m) => ({ name: merkmalKurz(m.merkmal), wert: m.mittel_abs_delta })), { nachkomma: 2, titel: "mittleres |δ|" }));
+      haupt.append(tabelle(["Kennzahl", "mittleres |δ|", "größtes |δ|", "getrennte Paare", "Paare"],
+        e.merkmale.map((m) => [m.merkmal, zahl(m.mittel_abs_delta), zahl(m.max_abs_delta), m.getrennte_paare, m.paare_n]), { zahlen: [1, 2, 3, 4] }));
+      const m = e.merkmale.find((x) => x.merkmal === zustand.kwMerkmal);
+      haupt.append(el("h3", { text: `${m.merkmal}: Cliff's delta je Klassenpaar (95 %, Bootstrap über Fenster)` }));
+      haupt.append(intervallDiagramm(haupt, m.paare.map((p) => ({ name: `${p.klasse_a} – ${p.klasse_b}`, wert: p.delta, lo: p.lo, hi: p.hi,
+        art: p.lo > 0 || p.hi < 0 ? "" : "baseline", titel: "Cliff's delta", notiz: `n = ${p.n_a} und ${p.n_b} Fenster` })),
+        { min: -1, max: 1, referenz: 0, referenzText: "0 = keine Trennung", besser: "δ > 0: die erste Klasse hat größere Werte. Hohl: das Intervall schließt 0 ein (bei wenigen Fenstern je Klasse häufig)." }));
+      const w = b.kennwerte.wechselpunkte;
+      haupt.append(el("h3", { text: "Wo ändert sich die Antwort? Wechselpunkte und die Grenzen des Längsschnitts (H04)" }));
+      if (!w) { haupt.append(leer("Keine Wechselpunkte: zu wenige Ringe oder keine Einheit des Längsschnitts.")); return; }
+      const std = w.laeufe[String(w.strafe_faktor)] || w.laeufe[Object.keys(w.laeufe)[1]];
+      haupt.append(el("div", { klasse: "kacheln" }, kachel(String(std.wechselpunkte.length), "Wechselpunkte", `f = ${w.strafe_faktor}, ${w.groesse}`),
+        kachel(String(w.vor_der_grenze), "vor der Grenze", "Antwort ändert sich früher (≤ 25 Ringe)"),
+        kachel(String(w.nach_der_grenze), "nach der Grenze", "Antwort ändert sich später (≤ 25 Ringe)"),
+        kachel(String(w.ohne_wechselpunkt_25), "ohne Wechselpunkt", "in 25 Ringen um die Grenze")));
+      if (erg.ringe.some((r) => r.band_wert !== null && r.band_wert !== undefined))
+        haupt.append(bandDiagramm(haupt, erg.ringe, b.klassen, { groesse: w.groesse, wechselpunkte: std.wechselpunkte, hoehe: 260 }));
+      haupt.append(tabelle(["Grenze bei Ring", "nächster Wechselpunkt", "Versatz (Ringe)"],
+        std.grenzen.map((g) => [g.grenze_ring, g.wechselpunkt_ring, signiertGanz(g.versatz_ringe)]), { zahlen: [0, 1, 2] }));
+      haupt.append(el("h4", { text: "Empfindlichkeit der Strafe" }));
+      haupt.append(tabelle(["Faktor f", "Wechselpunkte", "Versatz je Grenze"], Object.entries(w.laeufe).map(([f, l]) =>
+        [f, l.wechselpunkte.length, l.grenzen.map((g) => signiertGanz(g.versatz_ringe)).join(" · ")]), { zahlen: [0, 1] }));
+      fuss.append(el("span", { text: `Eingang: ${b.fenster} Fenster, ${erg.ringe.length} Ringe` }), el("span", { text: `σ = ${zahl(w.sigma, 3)} (Ring-zu-Ring, robust)` }));
+    });
+  },
+
+  // ------------------------------------------------------------------ Robustheit (M4)
+  robustheit(steuerung, haupt, fuss) {
+    steuerung.append(gruppe("NNDM", el("p", { klasse: "klein", stil: "margin:0", text: "Nimmt aus dem Lernteil die nächsten Fenster, bis die Kreuzvalidierung über dieselben Abstände vorhersagt wie die Ringe (Milà et al. 2022)." })),
+      gruppe("Verschachtelt", el("p", { klasse: "klein", stil: "margin:0", text: "LR: außen leave-one-borehole-out, innen leave-one-borehole-out zum Wählen von C aus {0,01; 0,1; 1; 10}. Gewählt wird danach nicht: es prüft, ob die feste Einstellung etwas verschenkt." })),
+      gruppe("Wichtigkeit", el("p", { klasse: "klein", stil: "margin:0", text: "Verlust an balanced accuracy, wenn eine Kennzahl im zurückgehaltenen Fenster vertauscht wird (30 Wiederholungen). Dieselben Gewichte gehen in den Bereich der Anwendbarkeit (D7.7)." })));
+    ergebnisOder(haupt, (erg, b) => {
+      const r = b.robustheit || {};
+      const n = r.nndm, v = r.verschachtelt, w = r.wichtigkeit, an = b.anwendbarkeit;
+      const kacheln = el("div", { klasse: "kacheln" });
+      if (n) kacheln.append(kachel(String(n.entfernt), "Fenster entfernt (NNDM)", `Abstand Ring → Fenster ${zahl(n.abstand_vorhersage_median, 0)} m, Fenster → Fenster ${zahl(n.abstand_cv_median, 0)} m (Median)`));
+      if (n && n.bewertung) kacheln.append(kachel(signiert(n.bewertung.unterschied), "NNDM minus LOBO", `${n.bewertung.modell}: ${zahl(n.bewertung.balanced_accuracy)} gegen ${zahl(n.bewertung.balanced_accuracy_lobo)}`));
+      if (v) kacheln.append(kachel(signiert(v.balanced_accuracy - v.balanced_accuracy_fest_c1), "verschachtelt minus fest", `LR: ${zahl(v.balanced_accuracy)} gegen ${zahl(v.balanced_accuracy_fest_c1)} (C = 1), Budget ${v.budget}`));
+      if (an && an.gewichtet) kacheln.append(kachel(`${an.ringe_innen} / ${an.ringe}`, "anwendbar (gewichtet)", `ungewichtet ${an.ringe_innen_ungewichtet ?? "–"}`));
+      haupt.append(kacheln);
+      if (n && n.entfernt === 0) haupt.append(el("p", { klasse: "hinweis info", text: `NNDM ${n.ergebnis}.` }));
+      else if (n && n.bewertung && Math.abs(n.bewertung.unterschied) < 0.02) haupt.append(el("p", { klasse: "hinweis info", text: "NNDM ändert die Bewertung kaum: leave-one-borehole-out ist für diese Abstände nicht zu optimistisch." }));
+      else if (n && n.bewertung) haupt.append(el("p", { klasse: "hinweis", text: "NNDM weicht von leave-one-borehole-out ab: die Ringe liegen weiter von den Fenstern als die Fenster voneinander. Berichten Sie beide." }));
+      if (w) {
+        haupt.append(el("h3", { text: `Permutationswichtigkeit von ${w.modell} (Verlust an balanced accuracy, ± SD über Wiederholungen)` }));
+        haupt.append(balkenDiagramm(haupt, w.merkmale.map((m) => ({ name: merkmalKurz(m.merkmal), wert: m.verlust, sd: m.sd })), { titel: "Verlust" }));
+        haupt.append(tabelle(["Kennzahl", "Verlust", "SD", "Gewicht (Anwendbarkeit)"], w.merkmale.map((m) =>
+          [m.merkmal, zahl(m.verlust, 3), zahl(m.sd, 3), zahl(w.gewichte[m.merkmal], 2)]), { zahlen: [1, 2, 3] }));
+        haupt.append(el("p", { klasse: "leise klein", text: "Ein negativer Verlust heißt: Vertauschen schadet nicht, die Kennzahl trägt für dieses Modell nichts bei; ihr Gewicht ist 0." }));
+      }
+      if (v) {
+        haupt.append(el("h3", { text: "Verschachtelte Kreuzvalidierung: gewähltes C je äußerem Fold" }));
+        haupt.append(tabelle(["C", "gewählt in Folds"], Object.entries(v.c_haeufigkeit).map(([c, k]) => [c, k]), { zahlen: [0, 1] }));
+      }
+      fuss.append(el("span", { text: `Eingang Ergebnisse: ${b.fenster} Fenster` }));
+    });
+  },
+
+  // ------------------------------------------------------------------ Erwartungsband (M5)
+  band(steuerung, haupt, fuss) {
+    steuerung.append(gruppe("Band", el("p", { klasse: "klein", stil: "margin:0", text: "P10–P90 je Klasse aus den Ringen der gültigen Bohrungsfenster (ohne Anlaufphase). Die Abdeckung wird an jeder Bohrung mit dem Band der anderen gemessen; das konforme Quantil weitet das Band, bis 80 % gelten." })),
+      gruppe("Normalisiert (F09)", el("p", { klasse: "klein", stil: "margin:0", text: "Dieselbe Antwort nach Abzug der Sollwerte. Steht neben dem rohen Band, nie statt seiner: Bediener stellen den Stützdruck nach dem Boden ein." })));
+    ergebnisOder(haupt, (erg, b) => {
+      const bd = b.band;
+      if (!bd || !bd.groesse) { haupt.append(leer(bd && bd.hinweis ? bd.hinweis : "Kein Band.")); return; }
+      const groessen = Object.keys(bd.baender);
+      zustand.bandGroesse = groessen.includes(zustand.bandGroesse) ? zustand.bandGroesse : bd.groesse;
+      steuerung.append(gruppe("Kennzahl der Tabelle", el("select", { onchange: (ev) => { zustand.bandGroesse = ev.target.value; fensterZeigen(); } },
+        groessen.map((g) => el("option", { value: g, text: g + (g === bd.groesse ? " (geprüft)" : ""), selected: g === zustand.bandGroesse })))));
+      haupt.append(el("h3", { text: `${bd.groesse} je Ring gegen das Band der Klasse, die der Längsschnitt dort vorhersagt` }));
+      haupt.append(bandDiagramm(haupt, erg.ringe, b.klassen, { groesse: bd.groesse }));
+      const baender = bd.baender[zustand.bandGroesse];
+      haupt.append(el("h3", { text: `Bänder von ${zustand.bandGroesse}` }));
+      haupt.append(tabelle(["Klasse", "Ringe", "Bohrungen", "P10", "Median", "P90", "konform von", "bis", "Abdeckung nominal", "konform"],
+        Object.entries(baender).map(([k, v]) => v.band
+          ? [klasseChip(k, b.klassen), v.ringe, v.bohrungen, zahl(v.p10), zahl(v.median), zahl(v.p90), zahl(v.lo), zahl(v.hi), prozent(v.abdeckung_nominal), prozent(v.abdeckung_konform)]
+          : [klasseChip(k, b.klassen), v.ringe, v.bohrungen, v.grund, "", "", "", "", "", ""]), { zahlen: [1, 2, 3, 4, 5, 6, 7, 8, 9] }));
+      haupt.append(el("p", { klasse: "leise klein", text: "Abdeckung: Anteil der Ringe einer Bohrung im Band aus den anderen Bohrungen. Das nominale P10–P90 deckt an einer neuen Stelle meist weniger als 80 % (Vault L01 Teil C); das konforme Band gleicht das aus." }));
+      const nz = bd.normalisiert;
+      if (nz) {
+        haupt.append(el("h3", { text: "Normalisiert nach den Sollwerten (F09 §9.4)" }));
+        haupt.append(el("div", { klasse: "kacheln" }, kachel(prozent(bd.zusammenfassung.anteil_ausserhalb), "außerhalb (roh)", `${bd.zusammenfassung.ausserhalb} von ${bd.zusammenfassung.ringe_mit_band} Ringen`),
+          kachel(prozent(nz.anteil_ausserhalb), "außerhalb (normalisiert)", `${nz.ausserhalb} von ${nz.ringe_mit_band} Ringen`),
+          ...Object.entries(nz.steigung).map(([s, v]) => kachel(zahl(v, 2), `Steigung ${merkmalKurz(s)}`, `${bd.groesse} je Einheit des Sollwerts`))));
+        haupt.append(el("p", { klasse: "hinweis info", text: nz.vorbehalt + ". Liegen deutlich mehr Ringe außerhalb des normalisierten Bands, folgt der Sollwert dem Boden und die Normalisierung nimmt Geologie mit heraus." }));
+      }
+      fuss.append(el("span", { text: `Eingang: ${erg.ringe.length} Ringe, Bohrungsfenster ±${b.halbbreite_m} m` }), el("span", { text: `Ausgang Band: ${Object.keys(bd.baender[bd.groesse]).length} Klassen` }));
+    });
+  },
+
+  // ------------------------------------------------------------------ Abweichungsprüfung (M5, H10)
+  abweichung(steuerung, haupt, fuss) {
+    steuerung.append(gruppe("Reihenfolge der Belege (±2 Ringe)", el("ol", { klasse: "klein", stil: "margin:0;padding-left:1.2rem" },
+      el("li", { text: "Maschine: Wartung, Werkzeugwechsel" }), el("li", { text: "Betrieb: Anlaufphase, Stufe im Sollwert (nur wenn ihr Beitrag die Überschreitung deckt), Stillstand" }),
+      el("li", { text: "ohne Beleg: nicht prüfbar, wenn Berichte fehlen; sonst ab k Ringen in Folge vereinbar mit Geologie" }))),
+      gruppe("Datenschutz", el("p", { klasse: "klein leise", stil: "margin:0", text: "Aus den Schichtberichten nur Ring, Zeit und Tätigkeit; Schicht, Namen und Freitext nie (DSGVO, § 87 BetrVG)." })));
+    ergebnisOder(haupt, (erg, b) => {
+      const bd = b.band;
+      if (!bd || !bd.groesse) { haupt.append(leer("Keine Prüfung: kein Band.")); return; }
+      const z = bd.zusammenfassung, j = z.je_klasse;
+      haupt.append(el("div", { klasse: "kacheln" },
+        kachel(`${z.ausserhalb}`, "Ringe außerhalb des Bands", `${prozent(z.anteil_ausserhalb)} von ${z.ringe_mit_band}; erwartet etwa 20 %`),
+        kachel(prozent(z.h10_anteil_erklaert), "erklärt (H10)", `Maschine ${j.maschine}, Betrieb ${j.betrieb} Ringe`),
+        kachel(`⚑ ${j.geologie_moeglich}`, "vereinbar mit Geologie", `${bd.laeufe.filter((l) => l.klasse === "geologie_moeglich").length} Läufe ≥ ${z.k} Ringe`),
+        kachel(`${j.nicht_pruefbar}`, "nicht prüfbar", z.berichte ? `Berichte decken ${prozent(z.abdeckung_berichte)} der Ringe` : "keine Schichtberichte im Paket")));
+      if (!z.berichte) haupt.append(el("p", { klasse: "hinweis", text: "Das Paket hat keine Schichtberichte: Maschine und Betrieb sind nicht prüfbar, nichts wird geologisch gedeutet." }));
+      haupt.append(el("h3", { text: "Ringe außerhalb des Bands nach Ursache" }));
+      haupt.append(bandDiagramm(haupt, erg.ringe, b.klassen, { groesse: bd.groesse }));
+      haupt.append(tabelle(["Ursache", "Ringe", "Läufe"], Object.entries(URSACHEN).map(([k, u]) =>
+        [el("span", {}, el("b", { stil: `color:${farbe(u.farbe)}`, text: u.zeichen }), ` ${u.text}`), j[k], bd.laeufe.filter((l) => l.klasse === k).length]), { zahlen: [1, 2] }));
+      haupt.append(el("p", { klasse: "hinweis info", text: "Eine unerklärte Abweichung beweist keine geologische Ursache: sie sagt nur, dass Maschine und Betrieb sie nicht erklären. Nachsehen (Ortsbrust, Ausbruch, Bericht), nie den Längsschnitt korrigieren." }));
+      const filter = zustand.abwFilter || "gedeutet";
+      steuerung.append(gruppe("Läufe zeigen", wahl(["gedeutet", "alle"], filter, (v) => (v === "gedeutet" ? "ohne kurze" : "alle"), (v) => { zustand.abwFilter = v; fensterZeigen(); })));
+      const laeufe = bd.laeufe.filter((l) => filter === "alle" || l.klasse !== "unerklaert_kurz");
+      haupt.append(el("h3", { text: `Läufe (${laeufe.length} von ${bd.laeufe.length})` }));
+      haupt.append(tabelle(["Ringe", "Anzahl", "Richtung", "Ursache", "Beleg"], laeufe.map((l) => {
+        const u = URSACHEN[l.klasse];
+        return [l.von === l.bis ? String(l.von) : `${l.von}–${l.bis}`, l.ringe, l.richtung,
+          el("span", {}, el("b", { stil: `color:${farbe(u.farbe)}`, text: u.zeichen }), ` ${u.text}`), l.grund];
+      }), { zahlen: [1] }));
+      haupt.append(el("h4", { text: "Empfindlichkeit von k (Ringe vereinbar mit Geologie)" }));
+      haupt.append(tabelle(["k", "Ringe"], Object.entries(z.geologie_moeglich_je_k).map(([k, n]) => [k + (Number(k) === z.k ? " (gewählt)" : ""), n]), { zahlen: [1] }));
+      const m = z.markov;
+      if (m && m.p_ausserhalb_bleibt !== null) haupt.append(el("p", { klasse: "leise klein", text: `Beharrung (F14): ein Ring außerhalb folgt mit P = ${zahl(m.p_ausserhalb_bleibt)} auf einen außerhalb; mittlere Lauflänge ${zahl(m.mittlere_lauflaenge, 1)} Ringe.` }));
+      if (z.stufen.length) haupt.append(el("p", { klasse: "leise klein", text: "Stufen in den Sollwerten: " + z.stufen.map((s) => `Ring ${s.ring} ${merkmalKurz(s.sollwert)} ${zahl(s.vorher)} → ${zahl(s.nachher)}`).join("; ") }));
+      fuss.append(el("span", { text: `Eingang Band: ${bd.groesse}` }), el("span", { text: `Ausgang Prüfung: ${bd.laeufe.length} Läufe` }));
+    });
+  },
+
+  // ------------------------------------------------------------------ Zusammensetzung (M6)
+  zusammensetzung(steuerung, haupt, fuss) {
+    steuerung.append(gruppe("Ziel", el("p", { klasse: "klein", stil: "margin:0", text: "Je Fenster der Anteil jeder Einheit an der Ortsbrust (flächengewichtet an der Bohrung). Ein Modell für alle Anteile, auf [0, 1] begrenzt, Summe 1." })),
+      gruppe("Hürde", el("p", { klasse: "klein", stil: "margin:0", text: "Mittlerer Anteil der Lernfenster und Längsschnitt ohne diese Bohrung; Fehler = mittlerer absoluter Fehler (MAE) der Anteile, 95 % über Bohrungen." })));
+    ergebnisOder(haupt, (erg, b) => {
+      const z = b.zusammensetzung;
+      if (!z) { haupt.append(leer("Keine Anteile der Ortsbrust in den Bohrungsfenstern des Pakets.")); return; }
+      haupt.append(el("h3", { text: "Mittlerer absoluter Fehler der Anteile (leave-one-borehole-out, kleiner ist besser)" }));
+      const max = Math.max(...z.bewertung.map((r) => r.mae_hi)) * 1.05;
+      haupt.append(intervallDiagramm(haupt, z.bewertung.map((r) => ({ name: r.modell, wert: r.mae, lo: r.mae_lo, hi: r.mae_hi,
+        art: r.modell === z.gewaehlt ? "gewaehlt" : r.baseline ? "baseline" : "", titel: "MAE" })),
+        { min: 0, max, referenz: z.huerde_mae, referenzText: `Hürde ${zahl(z.huerde_mae)}` }));
+      if (!z.gewaehlt) haupt.append(el("p", { klasse: "hinweis", text: "Kein Modell liegt unter der Hürde: keine Anteile je Ring. Das ist ein Ergebnis, kein Fehler." }));
+      haupt.append(tabelle(["Modell", "MAE", "95 %", ...z.einheiten.map((e) => `MAE ${e}`), "Klasse aus Anteilen (bal. acc.)"],
+        z.bewertung.map((r) => ({ klasse: r.modell === z.gewaehlt ? "gewaehlt" : "", zellen: [r.modell, zahl(r.mae, 3), `${zahl(r.mae_lo, 3)}–${zahl(r.mae_hi, 3)}`,
+          ...z.einheiten.map((e) => zahl(r.mae_je_einheit[e], 3)), zahl(r.balanced_accuracy_klasse)] })), { zahlen: [1, ...z.einheiten.map((_, i) => 3 + i), 3 + z.einheiten.length] }));
+      if (z.gewaehlt && erg.ringe.length && `anteil[${z.einheiten[0]}]` in erg.ringe[0]) {
+        haupt.append(el("h3", { text: `Vorhergesagte Anteile je Ring (${z.gewaehlt})` }));
+        haupt.append(anteileDiagramm(haupt, erg.ringe, z.einheiten, b.klassen));
+        if (z.nach_abstand && z.nach_abstand.length) haupt.append(tabelle(["Abstand zur Bohrung", "Ringe", "Unterschied zum Längsschnitt (MAE)"],
+          z.nach_abstand.map((a) => [a.band, a.ringe, zahl(a.unterschied, 3)]), { zahlen: [1, 2] }));
+      }
+      fuss.append(el("span", { text: `Eingang: ${z.fenster} Fenster, ${z.merkmale.length} Merkmale` }), el("span", { text: `Ausgang Anteile: ${z.gewaehlt || "keine"}` }));
+    });
+  },
+
 };
 
 function lernerFenster(id, steuerung, haupt, fuss, eigenschaften) {
@@ -331,7 +504,7 @@ function lernerFenster(id, steuerung, haupt, fuss, eigenschaften) {
   cb.checked = an;
   steuerung.append(gruppe("Workflow", el("label", {}, cb, "im Workflow (geht an Ground-Bewertung)")));
   haupt.append(el("dl", { klasse: "eigenschaften" }, eigenschaften.flatMap(([k, v]) => [el("dt", { text: k }), el("dd", { text: v })])));
-  haupt.append(el("p", { klasse: "hinweis info", text: "Die Einstellungen stehen fest, bevor ein Projekt gerechnet wird (docs/02 §5): mit festen Voreinstellungen gibt es nichts zu tunen und keine verschachtelte Kreuzvalidierung zu brauchen. Gradient Boosting und Deep Learning nicht bei wenigen Dutzend Fenstern." }));
+  haupt.append(el("p", { klasse: "hinweis info", text: "Die Einstellungen stehen fest, bevor ein Projekt gerechnet wird (docs/02 §5). Ob ein anderes C der LR mehr brächte, zeigt die verschachtelte Kreuzvalidierung im Widget Robustheit; gewählt wird danach nicht. Gradient Boosting und Deep Learning nicht bei wenigen Dutzend Fenstern." }));
   fuss.append(el("span", { text: `Ausgang Lerner: ${an ? "an Ground-Bewertung" : "nicht verbunden"}` }));
 }
 

@@ -46,6 +46,7 @@ GroundML is a desktop add-on, so there is no `?pkg=` link: the folder or ZIP is 
 |---|---|---|
 | `tabellen/ringtabelle.parquet` | `ringtabelle` | one row per ring: medians and IQR of the machine data, the unit of the Längsschnitt (`ortsbrust_einheit`, a prediction here), next Bohrung and distance, learning phase |
 | `tabellen/bohrungsfenster.parquet` | `bohrungsfenster` | one row per Bohrung and half-width: station, offset, rings, valid rings, exclusion, the observed unit at the Bohrung (`ortsbrust_einheit`, an observation here), the unit of the Längsschnitt (`laengsschnitt_einheit`), medians and IQR |
+| `tabellen/schichtberichte.parquet` | `schichtberichte` | shift logs reduced to time, ring, station, activity and tools changed (GroundTunnel GT26); used to attribute a deviation from the expected band to machine or operation ([02 §6](02_method_from_the_vault.md#6-expected-band-and-deviation-check-m5)); optional: without it no deviation is interpreted |
 | `bericht.json` | — (type `Bericht`) | the report of GroundTunnel's run (sources, rules, windows) |
 | `geerbt/ground-model/…` | — | the package of GroundModel the run took its Bohrungen from (`inherits`, with its files and `herkunft.json`), if there was one |
 
@@ -83,8 +84,8 @@ ones in the hints, and leaves them out with `--ohne-ungepruefte` (ML9).
 
 | File | Type | Content |
 |---|---|---|
-| `vorhersage.parquet` | `Vorhersage` | per ring: ring, station, predicted class, probability per class, conformal set, DI, inside the area of applicability, unit of the Längsschnitt, agreement, distance to the next Bohrung |
-| `bewertung.json` | `Bewertung` | the report: windows, Bohrungen, exclusions, features, every model and baseline with metrics and intervals, the choice, the fixed rules, coverage, area of applicability, agreement by distance, H09 |
+| `vorhersage.parquet` | `Vorhersage` | per ring: ring, station, predicted class, probability per class, conformal set, DI, inside the area of applicability, unit of the Längsschnitt, agreement, distance to the next Bohrung; the response checked against the expected band (`band_wert`, `band_lo`, `band_hi`, `band_flag`, `band_richtung`), the cause of a deviation with its evidence (`abweichung`, `abweichung_grund`, `lauf`), the normalised check (`band_residuum`, `band_normiert`); predicted shares `anteil[<unit>]` when a composition model beats its hurdle |
+| `bewertung.json` | `Bewertung` | the report: windows, Bohrungen, exclusions, features, every model and baseline with metrics and intervals, the choice, the fixed rules, coverage, area of applicability (weighted), agreement by distance, H09; effect sizes and change points (`kennwerte`), robustness (`robustheit`: NNDM, nested CV, permutation importance), bands, runs and H10 (`band`), composition (`zusammensetzung`) |
 | `geerbt/ground-tunnel/…` | — | the input package with its files and its own inherited packages (`inherits`, with sha256): the whole chain ground-ml ← ground-tunnel ← ground-model stays checkable |
 
 The prediction is a **prediction** (Klasse `prognose`): it never replaces an observation or the Längsschnitt.

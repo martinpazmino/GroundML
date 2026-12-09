@@ -16,14 +16,15 @@ Wahl nach der Ein-Standardfehler-Regel (docs/02 §3, Vault: Procedure Plan D7.2�
 """
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass, field
 
 import numpy as np
-from Orange.classification import LogisticRegressionLearner, MajorityLearner, RandomForestLearner
+from Orange.classification import LogisticRegressionLearner, MajorityLearner, RandomForestLearner, SklLearner
 from Orange.data import DiscreteVariable, Table
 from Orange.evaluation import CrossValidation, CrossValidationFeature, Results
 from Orange.preprocess import Normalize
-from sklearn.metrics import balanced_accuracy_score, cohen_kappa_score, f1_score
+from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
 
 from .tabellen import BASELINE, GRUPPE, KLASSE
 
@@ -33,16 +34,36 @@ GEZEICHNET = "Längsschnitt wie gezeichnet (nicht unabhängig)"
 METRIKEN = ("balanced_accuracy", "macro_f1", "kappa", "brier")
 
 
+class LDALearner(SklLearner):
+    """Lineare Diskriminanzanalyse mit Schrumpfung (lsqr, Ledoit-Wolf; Vault D7.2 M1): das einfachste Modell, stabil
+    bei wenigen Fenstern je Klasse."""
+    __wraps__ = LinearDiscriminantAnalysis
+    name = "LDA (Schrumpfung)"
+
+    def __init__(self, solver="lsqr", shrinkage="auto", preprocessors=None):
+        super().__init__(preprocessors=preprocessors)
+        self.params = vars()
+
+    def fit(self, X, Y, W=None):
+        # Eine Klasse mit nur einem Fenster im Lernteil eines Folds traegt keine Streuung bei; die gepoolte Kovarianz
+        # kommt aus den anderen Klassen. sklearn warnt dann je Fold ("Only one sample available"); die Zahl der
+        # Fenster je Klasse steht im Bericht, die Warnung sagt nichts Neues.
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", message="Only one sample available", category=UserWarning)
+            return super().fit(X, Y, W)
+
+
 def standard_lerner(seed: int = 0) -> dict:
-    """Lerner in der Reihenfolge der Einfachheit (Vault D7.2: logistische Regression L2 und Random Forest als Kern;
-    Gradient Boosting und Deep Learning nicht bei wenigen Dutzend Fenstern). Klassengewichte ausgeglichen; die
+    """Lerner in der Reihenfolge der Einfachheit (Vault D7.2: LDA, logistische Regression L2 und Random Forest als
+    Kern; Gradient Boosting und Deep Learning nicht bei wenigen Dutzend Fenstern). Klassengewichte ausgeglichen; die
     Vorverarbeitung von Orange (Imputation, Skalierung) wird je Fold auf den Lerndaten angepasst, nie auf allen."""
+    lda = LDALearner()
     lr = LogisticRegressionLearner(C=1.0, class_weight="balanced", max_iter=1000,
                                    preprocessors=[*LogisticRegressionLearner.preprocessors, Normalize()])
     lr.name = "Logistische Regression (L2)"
     rf = RandomForestLearner(n_estimators=500, class_weight="balanced", random_state=seed)
     rf.name = "Random Forest"
-    return {lr.name: lr, rf.name: rf}
+    return {lda.name: lda, lr.name: lr, rf.name: rf}
 
 
 @dataclass
@@ -84,15 +105,26 @@ class Bewertung:
 
 
 def _metriken(wahr: np.ndarray, vorh: np.ndarray, proba: np.ndarray, k: int) -> dict[str, float]:
-    labels = list(range(k))
-    eins = np.eye(k)[wahr.astype(int)]
-    return {
-        "balanced_accuracy": float(balanced_accuracy_score(wahr, vorh)),
-        "macro_f1": float(f1_score(wahr, vorh, labels=sorted(set(wahr.astype(int)) | set(vorh.astype(int))),
-                                   average="macro", zero_division=0)),
-        "kappa": float(cohen_kappa_score(wahr, vorh, labels=labels)) if len(set(wahr) | set(vorh)) > 1 else 0.0,
-        "brier": float(np.mean(np.sum((proba - eins) ** 2, axis=1))),
-    }
+    """Dieselben Formeln wie sklearn (balanced_accuracy_score, f1_score macro ueber die vorkommenden Klassen mit
+    zero_division=0, cohen_kappa_score ueber alle k Klassen), aus einer Konfusionsmatrix in numpy: der Bootstrap ruft
+    sie tausendfach, die Eingabepruefung von sklearn kostete dort fast die ganze Zeit (Test: test_metriken_wie_sklearn)."""
+    w, v = wahr.astype(int), vorh.astype(int)
+    C = np.zeros((k, k))
+    np.add.at(C, (w, v), 1.0)
+    tp, zeile, spalte = np.diag(C), C.sum(axis=1), C.sum(axis=0)
+    vorhanden = (zeile > 0) | (spalte > 0)
+    ba = float(np.mean(tp[zeile > 0] / zeile[zeile > 0])) if (zeile > 0).any() else 0.0
+    nenner = (zeile + spalte)[vorhanden]
+    f1 = float(np.mean(np.where(nenner > 0, 2 * tp[vorhanden] / np.where(nenner > 0, nenner, 1), 0.0)))
+    kappa = 0.0
+    if vorhanden.sum() > 1:
+        n = C.sum()
+        erwartet = np.outer(zeile, spalte) / n
+        aussen = 1.0 - np.eye(k)
+        kappa = float(1.0 - (aussen * C).sum() / (aussen * erwartet).sum())
+    eins = np.eye(k)[w]
+    return {"balanced_accuracy": ba, "macro_f1": f1, "kappa": kappa,
+            "brier": float(np.mean(np.sum((proba - eins) ** 2, axis=1)))}
 
 
 def _bootstrap(wahr, vorh, proba, gruppen, k, n, seed) -> tuple[dict, dict]:

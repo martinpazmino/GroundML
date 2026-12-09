@@ -169,7 +169,7 @@ def test_baselines_und_wahl(bewertung):
     gez = bewertung.ergebnis(bw.GEZEICHNET)
     assert gez.baseline and not gez.unabhaengig                # aus derselben Bohrung gezeichnet: keine Huerde
     huerde = max(e.metriken["balanced_accuracy"] for e in bewertung.ergebnisse if e.baseline and e.unabhaengig)
-    assert bewertung.gewaehlt == "Logistische Regression (L2)"
+    assert bewertung.gewaehlt == "LDA (Schrumpfung)"                # das einfachste innerhalb eines SE (D7.2)
     assert bewertung.ergebnis(bewertung.gewaehlt).metriken["balanced_accuracy"] > huerde
     for e in bewertung.ergebnisse:
         lo, hi = e.intervalle["balanced_accuracy"]

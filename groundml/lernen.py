@@ -1,6 +1,8 @@
-"""Der Ablauf von GroundML in einem Aufruf (docs/02 §5): Paket von GroundTunnel → Referenz → Bewertung → Vorhersage je
-Ring mit konformer Menge und Bereich der Anwendbarkeit → Uebereinstimmung mit dem Laengsschnitt nach Abstand → eigenes
-Paket (from ground-ml, next ground-twin), das das gelesene erbt.
+"""Der Ablauf von GroundML in einem Aufruf (docs/02 §5): Paket von GroundTunnel → Referenz → Kennzahlen je Klasse
+(Effektstaerken, RQ1) → Bewertung → Robustheit (NNDM, verschachtelte Kreuzvalidierung, Permutationswichtigkeit, M4) →
+Vorhersage je Ring mit konformer Menge und Bereich der Anwendbarkeit → Erwartungsband und Abweichungspruefung (M5) →
+Zusammensetzung der Ortsbrust (M6) → Uebereinstimmung mit dem Laengsschnitt nach Abstand → eigenes Paket (from
+ground-ml, next ground-twin), das das gelesene erbt.
 
 Regeln, die vor dem Ergebnis feststehen (Vault, Procedure Plan D0.4): Fenster ±5 m, nur Fenster ohne Ausschluss,
 Merkmale aus dem Woerterbuch, leave-one-borehole-out, Huerde = haeufigste Klasse und Laengsschnitt ohne die Bohrung,
@@ -17,13 +19,18 @@ import pandas as pd
 from Orange.base import Model
 
 from . import __version__, paket as pk
+from . import band as bd
 from . import bewertung as bw
+from . import kennwerte as kw
+from . import robust as rb
 from . import tabellen as tb
 from . import vertrauen as vt
+from . import zusammensetzung as zs
 from .woerterbuch import Woerterbuch, standard
 
 ALPHA = 0.2
-SCHRITTE = ("paket", "referenz", "bewertung", "vorhersage", "h09", "ausgabe")   # fuer den Fortschritt (Seite)
+SCHRITTE = ("paket", "referenz", "kennwerte", "bewertung", "robustheit", "vorhersage", "band", "zusammensetzung",
+            "h09", "ausgabe")                                                   # fuer den Fortschritt (Seite)
 
 
 def _json_wert(v):
@@ -36,10 +43,24 @@ def _json_wert(v):
     return v
 
 
+def _json_tief(v):
+    """Den Bericht JSON-fest machen: numpy-Werte als Zahlen, NaN und ±inf als null, Tupel als Listen."""
+    if isinstance(v, dict):
+        return {str(k): _json_tief(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [_json_tief(x) for x in v]
+    if isinstance(v, np.ndarray):
+        return [_json_tief(x) for x in v.tolist()]
+    if isinstance(v, (np.str_,)):
+        return str(v)
+    return _json_wert(v)
+
+
 def je_ring(ref, ring_tab, lern, *, alpha: float = ALPHA, gruppe: str = tb.GRUPPE, lobo_proba=None,
-            lobo_wahr=None) -> dict:
+            lobo_wahr=None, gewichte: np.ndarray | None = None) -> dict:
     """Vorhersage je Ring mit konformer Menge und Anwendbarkeit fuer einen Lerner; die Schwelle der Mengen kommt aus
-    seinen leave-one-borehole-out-Wahrscheinlichkeiten auf der Referenz (gerechnet, wenn nicht uebergeben)."""
+    seinen leave-one-borehole-out-Wahrscheinlichkeiten auf der Referenz (gerechnet, wenn nicht uebergeben). gewichte:
+    je Merkmal (Permutationswichtigkeit, D7.7) fuer den Abstand der Anwendbarkeit."""
     gvar = ref.domain[gruppe]
     gruppen = np.array([gvar.values[int(g)] for g in ref.get_column(gruppe)])
     if lobo_proba is None:
@@ -49,7 +70,7 @@ def je_ring(ref, ring_tab, lern, *, alpha: float = ALPHA, gruppe: str = tb.GRUPP
     klassen = list(ref.domain.class_var.values)
     proba = lern(ref)(ring_tab, Model.Probs)
     q = vt.schwelle(vt.nichtkonformitaet(lobo_proba, lobo_wahr), alpha)
-    anw = vt.anwendbarkeit(ref.X, gruppen, ring_tab.X)
+    anw = vt.anwendbarkeit(ref.X, gruppen, ring_tab.X, gewichte=gewichte)
     return {"klassen": klassen, "proba": proba, "vorhersage": [klassen[int(i)] for i in np.argmax(proba, axis=1)],
             "mengen": vt.mengen(proba, klassen, q), "schwelle": q, "anwendbarkeit": anw,
             "abdeckung": vt.abdeckung_lobo(lobo_proba, lobo_wahr, gruppen, alpha)}
@@ -98,19 +119,33 @@ def ausfuehren(quelle: Path | str, ziel: Path | str | None = None, *, halbbreite
     ref = tb.referenz(fenster, w, halbbreite=halbbreite, merkmale=merkmale, herkunft=paket.herkunft("ground-model"),
                       ohne_ungepruefte=ohne_ungepruefte)
     lerner = lerner if lerner is not None else bw.standard_lerner(seed)
+    merkmal_namen = [a.name for a in ref.tabelle.domain.attributes]
+    fenster_ref = _gueltige_fenster(fenster, ref.tabelle, halbbreite)
+    melden("kennwerte")
+    kennwerte = {"effektstaerken": kw.effektstaerken(fenster_ref, merkmal_namen, tb.KLASSE,
+                                                     bootstrap=min(bootstrap, 500), seed=seed)}
     melden("bewertung")
     bew = bw.bewerten(ref.tabelle, lerner, bohrungen=ref.bohrungen, bootstrap=bootstrap, seed=seed)
     bericht: dict = {
         "app": "ground-ml", "version": __version__, "woerterbuch": w.kennung, "projekt": paket.manifest["project"],
-        "kette": paket.kette(), "halbbreite_m": halbbreite, "merkmale": [a.name for a in ref.tabelle.domain.attributes],
+        "kette": paket.kette(), "halbbreite_m": halbbreite, "merkmale": merkmal_namen,
         "klassen": bew.klassen, "fenster": len(ref.tabelle), "bohrungen": int(len(np.unique(bew.gruppen))),
         "ausgeschlossen": ref.ausgeschlossen, "ungeprueft": ref.ungeprueft, "hinweise": ref.hinweise + bew.hinweise,
         "bewertung": [{k: _json_wert(v) for k, v in z.items()} for z in bew.tabelle()], "gewaehlt": bew.gewaehlt,
         "regeln": {"validierung": "leave-one-borehole-out", "huerde": [bw.MEHRHEIT, bw.LAENGSSCHNITT],
                    "wahl": "Ein-Standardfehler-Regel (balanced accuracy)", "alpha": alpha,
-                   "anwendbarkeit": "DI ≤ 95-%-Quantil der Fenster"},
+                   "anwendbarkeit": "DI ≤ 95-%-Quantil der Fenster, Merkmale nach Permutationswichtigkeit gewichtet",
+                   "band": f"P{round(bd.QUANTILE[0] * 100)}–P{round(bd.QUANTILE[1] * 100)} je Klasse, konform "
+                           f"ausgeglichen; Lauf ab k = {bd.K} Ringen, Belege ±{bd.FENSTER_RINGE} Ringe",
+                   "kennwerte": "Cliff's delta mit Bootstrap über Fenster; PELT, kleinster Abschnitt "
+                                f"{kw.MIN_ABSCHNITT} Ringe, Strafe {kw.STRAFE:g}·σ²·ln n"},
+        "kennwerte": kennwerte,
     }
     bericht["lobo"] = lobo_je_fenster(ref.tabelle, bew)
+    melden("robustheit")
+    robust, gewichte = _robustheit(ref.tabelle, ringtab, lerner, bew, bootstrap=bootstrap, seed=seed)
+    bericht["robustheit"] = robust
+    bericht["hinweise"].extend(robust.pop("hinweise", []))
     melden("vorhersage")
     ring_tab = tb.ringe(ringtab, ref.tabelle, w)
     vorhersage = pd.DataFrame({"ring": ringtab["ring"].to_numpy()})
@@ -118,10 +153,13 @@ def ausfuehren(quelle: Path | str, ziel: Path | str | None = None, *, halbbreite
         if c in ringtab.columns:
             vorhersage[c] = ringtab[c].to_numpy()
     vorhersage["laengsschnitt_einheit"] = ringtab[tb.KLASSE].to_numpy() if tb.KLASSE in ringtab.columns else None
+    abstand = (pd.to_numeric(vorhersage["abstand_bohrung"], errors="coerce").to_numpy()
+               if "abstand_bohrung" in vorhersage.columns else np.full(len(vorhersage), np.nan))
     if bew.gewaehlt is not None:
         g = bew.ergebnis(bew.gewaehlt)
+        gew = np.array([gewichte.get(m, 0.0) for m in merkmal_namen]) if gewichte else None
         r = je_ring(ref.tabelle, ring_tab, lerner[bew.gewaehlt], alpha=alpha, lobo_proba=g.wahrscheinlichkeiten,
-                    lobo_wahr=bew.wahr)
+                    lobo_wahr=bew.wahr, gewichte=gew)
         anw = r["anwendbarkeit"]
         vorhersage["vorhersage"] = r["vorhersage"]
         for j, c in enumerate(r["klassen"]):
@@ -131,25 +169,148 @@ def ausfuehren(quelle: Path | str, ziel: Path | str | None = None, *, halbbreite
         vorhersage["anwendbar"] = np.where(anw["innen"], "ja", "nein")
         bericht["konform"] = {**r["abdeckung"], "schwelle": _json_wert(r["schwelle"])}
         bericht["anwendbarkeit"] = {"schwelle_di": _json_wert(anw["schwelle"]),
-                                    "ringe_innen": int(anw["innen"].sum()), "ringe": len(anw["innen"])}
-        abst = vt.nach_abstand(vorhersage["vorhersage"], vorhersage["laengsschnitt_einheit"],
-                               pd.to_numeric(vorhersage.get("abstand_bohrung"), errors="coerce").to_numpy(),
+                                    "ringe_innen": int(anw["innen"].sum()), "ringe": len(anw["innen"]),
+                                    "gewichtet": gew is not None,
+                                    "gewichte": dict(zip(merkmal_namen, gew.tolist())) if gew is not None else None}
+        if gew is not None:
+            ohne = vt.anwendbarkeit(ref.tabelle.X, _gruppen(ref.tabelle), ring_tab.X)
+            bericht["anwendbarkeit"]["ringe_innen_ungewichtet"] = int(ohne["innen"].sum())
+        abst = vt.nach_abstand(vorhersage["vorhersage"], vorhersage["laengsschnitt_einheit"], abstand,
                                innen=anw["innen"], seed=seed)
         bericht["uebereinstimmung_nach_abstand"] = [{k: _json_wert(v) for k, v in z.items()}
                                                     for z in abst.to_dict("records")]
+    else:
+        vorhersage["vorhersage"] = None
+        bericht["hinweise"].append("keine Vorhersage je Ring: kein Modell schlägt die Hürde")
+    melden("band")
+    band, spalten = _band(ringtab, fenster, ref.tabelle, paket, halbbreite=halbbreite)
+    bericht["band"] = band
+    for c, werte in spalten.items():
+        vorhersage[c] = werte
+    if band.get("groesse") and tb.KLASSE in ringtab.columns:
+        bericht["kennwerte"]["wechselpunkte"] = kw.wechselpunkte(ringtab, band["groesse"], ringtab[tb.KLASSE])
+    melden("zusammensetzung")
+    zus = zs.bewerten(fenster_ref, merkmal_namen, _bohrungen_anteile(fenster, halbbreite),
+                      bootstrap=min(bootstrap, 500), seed=seed)
+    if zus is None:
+        bericht["zusammensetzung"] = None
+        bericht["hinweise"].append("keine Zusammensetzung: das Paket hat keine Anteile der Ortsbrust "
+                                   "(ortsbrust_anteil[…]) in den Bohrungsfenstern")
+    else:
+        if zus["gewaehlt"] is not None:
+            anteile = zs.je_ring(fenster_ref, ringtab, merkmal_namen, zus["gewaehlt"], seed=seed)
+            for c in anteile.columns:
+                vorhersage[c] = anteile[c].to_numpy()
+            vorhersage["zusammensetzung_klasse"] = zs.klasse_aus(anteile.to_numpy(), zus["einheiten"])
+            zus["nach_abstand"] = zs.mit_laengsschnitt(anteile, ringtab, abstand, vt.BAENDER)
+        else:
+            bericht["hinweise"].append("keine Zusammensetzung je Ring: kein Modell schlägt die Baseline")
+        bericht["zusammensetzung"] = zus
+    if bew.gewaehlt is not None:
         melden("h09")
         ringe_f = tb.ringe_in_fenstern(ringtab, fenster, ref.tabelle, w, halbbreite=halbbreite)
         if len(ringe_f) and len(np.unique(ringe_f.get_column(tb.GRUPPE))) >= 3:
             h09 = bw.zufall_gegen_block(ringe_f, lerner[bew.gewaehlt], seed=seed)
             bericht["zufall_gegen_bohrung"] = {k: ({m: _json_wert(x) for m, x in v.items()} if isinstance(v, dict)
                                                    else v) for k, v in h09.items()}
-    else:
-        vorhersage["vorhersage"] = None
-        bericht["hinweise"].append("keine Vorhersage je Ring: kein Modell schlägt die Hürde")
+    bericht = _json_tief(bericht)
     if ziel is not None:
         melden("ausgabe")
         bericht["paket"] = str(schreiben(Path(ziel), paket, vorhersage, bericht, w))
     return bericht
+
+
+def _gruppen(tab) -> np.ndarray:
+    var = tab.domain[tb.GRUPPE]
+    return np.array([var.values[int(x)] for x in tab.get_column(tb.GRUPPE)])
+
+
+def _gueltige_fenster(fenster: pd.DataFrame, ref, halbbreite: float) -> pd.DataFrame:
+    """Die Zeilen der Fenstertabelle, die als gueltige Referenzfenster in der Orange-Tabelle stehen."""
+    ids = set(_meta_text(ref, "fenster_id"))
+    f = fenster[np.isclose(pd.to_numeric(fenster["halbbreite"], errors="coerce"), halbbreite)]
+    return f[f["fenster_id"].astype(str).isin(ids)].reset_index(drop=True)
+
+
+def _bohrungen_anteile(fenster: pd.DataFrame, halbbreite: float) -> pd.DataFrame:
+    """Je Bohrung Station und Anteile der Ortsbrust, auch ohne gueltiges Fenster (Baseline Laengsschnitt)."""
+    f = fenster[np.isclose(pd.to_numeric(fenster["halbbreite"], errors="coerce"), halbbreite)]
+    spalten = [tb.GRUPPE, "station", *zs.anteil_spalten(f).values()]
+    return f[[c for c in spalten if c in f.columns]].drop_duplicates(tb.GRUPPE).reset_index(drop=True)
+
+
+def _robustheit(ref, ringtab: pd.DataFrame, lerner: dict, bew: bw.Bewertung, *, bootstrap: int,
+                seed: int) -> tuple[dict, dict]:
+    """M4: NNDM statt leave-one-borehole-out, verschachtelte Kreuzvalidierung der LR, Permutationswichtigkeit des
+    gewaehlten Modells (deren Gewichte gehen in den Bereich der Anwendbarkeit)."""
+    out: dict = {"hinweise": []}
+    gruppen = _gruppen(ref)
+    stationen = pd.to_numeric(pd.Series(_meta_text(ref, "station")), errors="coerce").to_numpy()
+    ring_st = (pd.to_numeric(ringtab["station_schneidrad"], errors="coerce").dropna().to_numpy()
+               if "station_schneidrad" in ringtab.columns else np.array([]))
+    if np.isfinite(stationen).all() and len(ring_st):
+        n = rb.nndm(stationen, gruppen, ring_st)
+        nndm = {"entfernt": n["entfernt"],
+                "abstand_vorhersage_median": float(np.median(n["abstand_vorhersage"])),
+                "abstand_cv_median": float(np.median(n["abstand_cv"])),
+                "abstand_vorhersage_max": float(np.max(n["abstand_vorhersage"]))}
+        if n["entfernt"] == 0:
+            nndm["ergebnis"] = ("gleich leave-one-borehole-out: die Ringe liegen näher an einem Fenster als die "
+                                "Fenster der Kreuzvalidierung aneinander, nichts zu entfernen")
+        elif bew.gewaehlt is not None:          # fuer das Modell, das vorhersagt (der Random Forest kostet sonst viel)
+            zeile = rb.mit_folds(ref, {bew.gewaehlt: lerner[bew.gewaehlt]}, n["lernen"],
+                                 bootstrap=min(bootstrap, 500), seed=seed)[0]
+            lobo_ba = bew.ergebnis(bew.gewaehlt).metriken["balanced_accuracy"]
+            nndm["bewertung"] = {**zeile, "balanced_accuracy_lobo": lobo_ba,
+                                 "unterschied": zeile["balanced_accuracy"] - lobo_ba}
+        out["nndm"] = nndm
+    else:
+        out["hinweise"].append("NNDM nicht gerechnet: Station der Fenster oder der Ringe fehlt")
+    if len(np.unique(gruppen)) >= 4:
+        out["verschachtelt"] = rb.verschachtelt(ref)
+    gewichte: dict = {}
+    if bew.gewaehlt is not None:
+        imp = rb.wichtigkeit(ref, lerner[bew.gewaehlt], seed=seed)
+        out["wichtigkeit"] = imp
+        gewichte = imp["gewichte"]
+    return out, gewichte
+
+
+def _band(ringtab: pd.DataFrame, fenster: pd.DataFrame, ref, paket: pk.Paket, *,
+          halbbreite: float) -> tuple[dict, dict]:
+    """M5: Band je Klasse aus den Ringen der gueltigen Fenster, jeder Ring unter der Klasse des Laengsschnitts
+    geprueft, Laeufe mit Belegen aus den Schichtberichten eingeordnet; daneben das normalisierte Band (F09)."""
+    if tb.KLASSE not in ringtab.columns:
+        return {"groesse": None, "hinweis": "die Ringtabelle hat keine Einheit des Längsschnitts"}, {}
+    merkmale = [a.name for a in ref.domain.attributes]
+    groesse = bd.ANTWORT if bd.ANTWORT in ringtab.columns else next(
+        (m for m in merkmale if m in ringtab.columns), None)
+    if groesse is None:
+        return {"groesse": None, "hinweis": "keine Antwort für das Band in der Ringtabelle"}, {}
+    ringe_ref = bd.ringe_in_fenstern(ringtab, fenster, set(_gruppen(ref)), halbbreite)
+    klasse_ring = ringtab[tb.KLASSE]
+    baender = {m: bd.baender(ringe_ref, m) for m in dict.fromkeys([groesse, *merkmale]) if m in ringtab.columns}
+    norm = bd.normalisieren(ringe_ref, ringtab, groesse, klasse_ring)
+    berichte = bd.berichte(paket.tabelle("schichtberichte"))
+    erg = bd.pruefen(ringtab, baender[groesse], groesse, klasse_ring, berichte_df=berichte,
+                     sollwert_beitrag=None if norm is None else norm["beitrag"])
+    spalten = dict(erg["spalten"])
+    if norm is not None:
+        spalten["band_residuum"] = norm["residuum"]
+        spalten["band_normiert"] = np.where(np.isnan(norm["innen"]), "kein Band",
+                                            np.where(norm["innen"] == 1, "innen", "außerhalb"))
+    ausgabe = {"groesse": groesse, "baender": baender, "zusammenfassung": erg["zusammenfassung"],
+               "laeufe": erg["laeufe"], "klassen_text": bd.KLASSEN,
+               "normalisiert": None if norm is None else {
+                   "sollwerte": norm["sollwerte"], "steigung": norm["steigung"], "ueblich": norm["ueblich"],
+                   "band": norm["band"],
+                   "ausserhalb": int(np.nansum(norm["innen"] == 0)),
+                   "ringe_mit_band": int(np.sum(np.isfinite(norm["innen"]))),
+                   "anteil_ausserhalb": (float(np.nansum(norm["innen"] == 0) / np.sum(np.isfinite(norm["innen"])))
+                                         if np.isfinite(norm["innen"]).any() else None),
+                   "vorbehalt": "Bediener stellen die Sollwerte nach dem Boden ein (F09): das normalisierte Band "
+                                "steht neben dem rohen, nie statt seiner"}}
+    return ausgabe, spalten
 
 
 def schreiben(ziel: Path, quelle: pk.Paket, vorhersage: pd.DataFrame, bericht: dict, w: Woerterbuch) -> Path:

@@ -60,13 +60,27 @@ Code: [`tabellen.rollen`](../groundml/tabellen.py) raises `LeckageFehler`. Vault
   calibration, recall per class; each with a 95 % bootstrap interval **over Bohrungen** (Decision Log 2026-11-06:
   definition of "level of confidence").
 - **Choice**: a model is kept only if it beats every independent baseline; among those, the simplest within one
-  standard error of the best (Hastie et al. 2009). Learners in order of simplicity: logistic regression (L2,
-  balanced weights) before random forest (500 trees, defaults that work, Probst et al. 2019). Gradient boosting and
-  deep learning are not used at this data size (D7.2; Erharter 2021 on lagged predictions).
-- Not yet built: nested cross-validation for tuned learners (Varma & Simon 2006) and the distance-matched check
-  (NNDM, Milà et al. 2022); with fixed defaults there is nothing to tune (M4).
+  standard error of the best (Hastie et al. 2009). Learners in order of simplicity: **LDA with shrinkage** (lsqr,
+  Ledoit-Wolf; one covariance for all classes, stable with few windows, D7.2 M1), logistic regression (L2, balanced
+  weights), random forest (500 trees, defaults that work, Probst et al. 2019). Gradient boosting and deep learning are
+  not used at this data size (D7.2; Erharter 2021 on lagged predictions). On P00 the one-SE rule picks LDA.
+- **Robustness (M4)**, reported, never used to choose:
+  - **NNDM** (D7.3 C; Milà et al. 2022, Algorithm 1, one-dimensional along the station): from the learning part of
+    each fold the nearest windows are removed until the distribution of distances test → nearest learning window is
+    not smaller than that of the distances over which the model predicts (ring → nearest window). Rings usually lie
+    closer to a window than windows to each other; then nothing is removed and leave-one-borehole-out is not too
+    optimistic, which is a result. When windows are removed, the chosen model is evaluated again with those folds.
+  - **Nested cross-validation** (D7.4 A; Varma & Simon 2006) for the logistic regression: outside
+    leave-one-borehole-out, inside leave-one-borehole-out on the learning windows to choose C from {0.01, 0.1, 1, 10};
+    reported with the budget of the grid next to the fixed C = 1. The random forest keeps its defaults (D7.4 B).
+  - **Permutation importance** on held-out windows (D7.8 A): per fold the trained model, one feature of the test
+    window replaced by the value of a random other window (30 repeats); loss of balanced accuracy. The same weights
+    (negative losses as 0) weight the distance of the area of applicability (D7.7).
+- The metrics of the bootstrap are computed from a confusion matrix in numpy with the formulas of scikit-learn (equal
+  to it, tested): the bootstrap calls them thousands of times.
 
-Code: [`bewertung`](../groundml/bewertung.py). Vault: D7.2–D7.5, F11, F12, H09.
+Code: [`bewertung`](../groundml/bewertung.py), [`robust`](../groundml/robust.py). Vault: D7.2–D7.5, D7.7, D7.8, F11,
+F12, H09.
 
 ## 4 Confidence per ring
 
@@ -75,8 +89,9 @@ Code: [`bewertung`](../groundml/bewertung.py). Vault: D7.2–D7.5, F11, F12, H09
   exchangeable data; neighbouring rings are not, so it is **measured** by leave-one-borehole-out (each Bohrung with the
   threshold of the others). On P00: target 80 %, measured 82 %.
 - **Area of applicability** (D7.7; Meyer & Pebesma 2021, simplified): distance of a ring to the nearest window in the
-  standardised feature space, divided by the mean distance between windows; threshold = 95 % quantile of the windows
-  against the other Bohrungen. Rings beyond it are not interpreted.
+  standardised feature space, **each feature weighted by its permutation importance**, divided by the mean distance
+  between windows; threshold = 95 % quantile of the windows against the other Bohrungen. Rings beyond it are not
+  interpreted. The unweighted count is reported next to it.
 - **Agreement with the Längsschnitt by distance to the next Bohrung** (H12, Phase 8): share of rings whose predicted
   class equals the unit of the Längsschnitt, per band 0–5, 5–25, 25–50, 50–100, > 100 m, inside the area of
   applicability. Disagreement is a discrepancy between expectation and observation, never a correction of the report.
@@ -85,11 +100,80 @@ Code: [`vertrauen`](../groundml/vertrauen.py), [`lernen.je_ring`](../groundml/le
 
 ## 5 Rules fixed before the results
 
-Window ±5 m, exclusions, features, leave-one-borehole-out, hurdle, one-SE rule, α = 0.2 and the 95 % quantile are fixed
-in code before a project is run (D0.4); exploration is allowed but labelled. Every run is reproducible from the
+Window ±5 m, exclusions, features, leave-one-borehole-out, hurdle, one-SE rule, α = 0.2, the 95 % quantile, the band
+P10–P90 with 80 % coverage, k = 3 and ±2 rings, the PELT penalty f = 25 and the composition hurdle are fixed in code
+before a project is run (D0.4); exploration is allowed but labelled. Every run is reproducible from the
 package (same seed, same report; tested).
 
-## 6 Provenance from GroundModel
+## 6 Expected band and deviation check (M5)
+
+Phase 8 steps 3–4 of the procedure plan (D8.1–D8.3, H10; F09 §9.4, F13 §13.4, F14; Decision Log 2026-11-06).
+
+- **Band** (D8.1 A): P10–P90 of a response per class from the **rings** of the valid reference windows (without the
+  learning phase); rings, not window medians, because rings are checked. Default response: specific energy
+  `se_rot_median` (D5, H02); bands for every feature are reported.
+- **Conformal widening** (D8.1 C; Romano et al. 2019): the coverage is measured per Bohrung (band from the other
+  Bohrungen of the class) and the band is widened (or narrowed) by the conformal quantile of the exceedances so that
+  80 % hold. On P00 the nominal band covers 50–70 % at a new Bohrung, the conformal one 72–80 % (vault L01 part C: a
+  nominal 80 % band covered far less later).
+- **Under the predicted ground** (RQ3): a ring is checked against the band of the class that the **Längsschnitt**
+  predicts there. A class without a band (fewer than 5 rings at 2 Bohrungen) leaves its rings unchecked.
+- **Runs and evidence** (D8.2 B, D8.3 A): consecutive rings outside the band form a run. Evidence is searched in a
+  window of ±2 rings around the run, in this order: **machine** (maintenance, tool change) → **operation** (learning
+  phase, a step in a set-point, downtime with restart) → without evidence: **not checkable** if the shift logs do not
+  cover every ring of the window, else **unexplained – consistent with a possible geological deviation** from k = 3
+  consecutive rings (sensitivity 2, 3, 5), shorter runs **unexplained, shorter than k** (not interpreted). The four
+  classes are those of the decision log; an unexplained deviation never proves a geological cause.
+- **A set-point step explains a run only in its direction** (L01 part B, procedure plan §2.4 item 5): the operator
+  sets the support pressure after the Längsschnitt, so a step at a boundary of the section must not explain away a
+  geological deviation. The contribution of the set-points (slope of F09 §9.4 times the distance from the usual
+  set-point of the class in the windows) must point in the direction of the exceedance and cover at least half of it.
+- **Normalised band** (F09 §9.4, D5.1 C): response ~ class + set-points on the window rings; residual band per class.
+  Reported **next to** the raw band, never instead: operators react to the ground (F09 caveat); when far more rings
+  fall outside the normalised band, the set-point follows the ground and normalising removes geology with it.
+- **H10**: share of out-of-band rings explained by machine or operation; completeness of the shift logs; F14
+  persistence (P of staying outside, mean run length).
+- **Shift logs** come from GroundTunnel reduced to time, ring, station and activity (GroundTunnel GT26); shift, names
+  and free text never (GDPR, § 87 BetrVG). Without shift logs no run is interpreted geologically.
+
+On P00 (synthetic, the causes are known): tool wear before the tool change at ring 177 → machine; the 1.5 bar step of
+the support pressure at ring 347 → operation; the learning phase → operation; the rings in the gap of the shift logs →
+not checkable; the lens of Geschiebemergel that the section does not draw and the true boundary behind the drawn one
+→ unexplained, consistent with geology.
+
+Code: [`band`](../groundml/band.py).
+
+## 7 Composition of the face (M6)
+
+D3.3 B, D7.1 B; Zhao et al. 2019a (shares of soil types rather than one class). Target per window: the observed share
+of each unit at the face (`ortsbrust_anteil[<unit>]`, area-weighted at the Bohrung). One model for all shares
+(multi-output): ridge (L2, standardised) and random forest regression (300 trees); predictions clipped to [0, 1] and
+normalised to sum 1. Baselines: the mean share of the learning windows and the **Längsschnitt without this Bohrung**
+(shares of the nearest other Bohrung, as ML3). Leave-one-borehole-out, mean absolute error (MAE) of the shares with a
+95 % bootstrap interval over Bohrungen; the class from the shares (≥ 75 % one unit, else *gemischt*) as a second view.
+Hurdle = the better baseline; choice by the one-SE rule; shares per ring only when a model beats the hurdle. On P00
+with 17 windows no model does, which is a result.
+
+Code: [`zusammensetzung`](../groundml/zusammensetzung.py).
+
+## 8 Which Kennzahl separates the classes (RQ1)
+
+Phase 6 (D6.1–D6.4, H04).
+
+- **Effect size** per Kennzahl and pair of classes: **Cliff's delta** (D6.2 A, rank-based) on the window values
+  (D6.1 A: the window is the unit), with a 95 % bootstrap over the windows of each class (D6.4 B: effect sizes with
+  intervals instead of p-values). Ranked by the mean |δ| over the pairs (the largest |δ| reaches 1 quickly with small
+  classes), with the number of pairs whose interval excludes 0.
+- **Change points** along the rings (D6.3 A): PELT (Killick et al. 2012) on the response without the learning phase,
+  cost = sum of squares around the mean of a segment, penalty f·σ²·ln n with σ from the ring-to-ring differences
+  (robust), smallest segment 5 rings. **f = 25 chosen on P00** (ten seeds, F1 against the known changes in the mean:
+  true boundaries, wear, pressure step, ±5 rings; plateau 20–40), sensitivity 12 and 40 (ML17). Per boundary of the
+  Längsschnitt the nearest change point and its offset in rings (negative: the response changes before the boundary,
+  H04). A change point is a change in the mean, not a cause.
+
+Code: [`kennwerte`](../groundml/kennwerte.py).
+
+## 9 Provenance from GroundModel
 
 The package of GroundTunnel inherits the package of GroundModel. Its `herkunft.json` names every Bohrung that is not
 reviewed in GroundModel; GroundML keeps those windows and marks them (`bohrung_geprueft`), or leaves them out on

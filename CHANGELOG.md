@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.4.0 – 2026-12-09
+
+- **M5 Expected band and deviation check** ([docs/02 §6](docs/02_method_from_the_vault.md), ML15, ML16): P10–P90 of
+  the response per class from the rings of the valid windows, widened conformally to 80 % measured per Bohrung; every
+  ring checked under the class of the Längsschnitt; runs outside attributed to machine → operation → not checkable /
+  unexplained, consistent with a possible geological deviation (k = 3, ±2 rings, sensitivity 2/3/5); a set-point step
+  explains a run only in its direction; normalised band (F09) beside the raw one; H10 share, completeness of the shift
+  logs, F14 persistence. `groundml/band.py`. Shift logs come from GroundTunnel (GT26) with time, ring and activity only.
+- **M4 Robustness** ([docs/02 §3](docs/02_method_from_the_vault.md), ML13, ML14): **LDA with shrinkage** as the first
+  learner (chosen on P00 by the one-SE rule); NNDM along the station, nested cross-validation of C for the LR,
+  permutation importance on held-out windows; the area of applicability weighted by that importance.
+  `groundml/robust.py`.
+- **M6 Composition of the face** ([docs/02 §7](docs/02_method_from_the_vault.md), ML18): shares per unit as a
+  multi-output regression (ridge, random forest) against the mean share and the Längsschnitt without the Bohrung (MAE
+  over Bohrungen); shares per ring only above the hurdle. `groundml/zusammensetzung.py`.
+- **RQ1 Kennzahlen je Klasse** ([docs/02 §8](docs/02_method_from_the_vault.md), ML17): Cliff's delta per Kennzahl and
+  pair of classes with bootstrap over windows; PELT change points along the rings with the offset to the boundaries of
+  the Längsschnitt (H04), penalty chosen on P00. `groundml/kennwerte.py`.
+- The run reports the new steps (`kennwerte`, `robustheit`, `band`, `zusammensetzung`); the report is strict JSON (no
+  NaN); `vorhersage.parquet` carries the band and the deviation per ring and the shares.
+- **Page**: widgets LDA, Kennzahlen je Klasse, Robustheit, Zusammensetzung, Erwartungsband, Abweichungsprüfung (new
+  category *Prüfung*); a larger canvas; the data table filters rings outside the band; tooltips no longer print empty
+  parts.
+- **P00** knows the cause of each deviation (ML19): a lens the section does not draw, tool wear before a tool change,
+  a support pressure step, a gap in the shift logs, the learning phase; shift logs as a Thema of the package.
+- The bootstrap metrics are computed in numpy (equal to scikit-learn, tested): a run on P00 takes about 30 s instead of
+  more than 90 s.
+
 ## 0.3.1 – 2026-12-08
 
 - **See it locally:** `start.bat` (Windows, double click: `.venv` on the first start, exact versions where they fit,

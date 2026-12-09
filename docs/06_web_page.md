@@ -29,7 +29,7 @@ On Windows `start.bat` does the same with a double click (creates `.venv` on the
 | Part | Like Orange | Content |
 |---|---|---|
 | Header | — | brand, the package in use with its chain (`ground-tunnel ← ground-model`), **▶ Ausführen**, *automatisch* (Orange's *Apply automatically*), family switch GroundModel / GroundTunnel / GroundML, menu (version, the workflow for Orange as `.ows`, *Knoten neu anordnen*, source code) |
-| Toolbox (left) | widget toolbox with categories and a filter | Daten, Auswahl, Modell, Bewertung, Vorhersage, Ausgabe; a click opens the widget; a learner not in the workflow is added by a click |
+| Toolbox (left) | widget toolbox with categories and a filter | Daten, Auswahl, Modell, Bewertung, Vorhersage, Prüfung, Ausgabe; a click opens the widget; a learner not in the workflow is added by a click |
 | Canvas | canvas with round nodes, dashed ports, curved links named by their channel | the workflow of the example `.ows`; nodes can be dragged (positions stay in the browser); a node shows its state: ✓ done, ! a hint, × error, … running, · stale; a link is dashed while no data flows |
 | Window | widget window: control area and main area, status line with input and output | the widget chosen on the canvas or in the toolbox |
 | Status line | status bar | the step of the current run, then *Fertig* |
@@ -40,19 +40,27 @@ On Windows `start.bat` does the same with a double click (creates `.venv` on the
 |---|---|---|
 | Ground-Paket | packages in the workspace, *ZIP öffnen …*, *P00 laden*, *Entfernen*; window ±2/±5/±10 m; leave out unreviewed Bohrungen | project, chain, dictionary, CRS, Themen; every Bohrungsfenster with station, offset, valid rings, observed unit, unit of the Längsschnitt, review state from GroundModel and **Referenz** or the reason of its exclusion |
 | Merkmale | *Standard (5 Kennzahlen)*, *Alle zulässigen* | like *Select Columns*: the allowed features (role antwort/sollwert, numeric, in the Thema) with their Größe and unit, and every other column with the reason it is never a feature (Schlüssel, Klasse, Rolle, not in the dictionary or the Thema) |
-| Logistische Regression, Random Forest | in the workflow or not | the fixed settings and why they are fixed (docs/02 §5) |
+| LDA, Logistische Regression, Random Forest | in the workflow or not | the fixed settings and why they are fixed (docs/02 §5) |
 | Ground-Bewertung | bootstrap 200/500/1000 | forest plot of balanced accuracy with 95 % intervals over Bohrungen and the hurdle; table with macro-F1, κ, Brier, hurdle, choice; hints |
 | Konfusionsmatrix | model or baseline; count or share per row | windows per observed and predicted class; the windows missed, by Bohrung |
 | Zufall gegen Bohrung | — | H09: the same learner on the rings of the windows, random 5-fold against leave-one-borehole-out, and by how much random splits flatter |
+| Robustheit | — | M4: windows removed by NNDM and the distances behind it, NNDM minus leave-one-borehole-out for the chosen model, nested minus fixed C of the LR with the C chosen per fold, permutation importance (bars with ± SD) and the weights it gives the area of applicability |
+| Kennzahlen je Klasse | Kennzahl of the chart | RQ1: mean \|δ\| per Kennzahl (bars and table), Cliff's delta per pair of classes with interval (forest plot); change points of PELT on the response along the rings, offset to each boundary of the Längsschnitt, sensitivity of the penalty |
+| Zusammensetzung | — | M6: MAE of the shares with interval over Bohrungen against the hurdle, MAE per unit, the class from the shares; the predicted shares along the station when a model beats the hurdle |
+| Erwartungsband | Kennzahl of the table | M5: the response per ring against the conformal band of the class of the Längsschnitt (band as a band, response as a line, rings outside by cause); bands per class with P10, median, P90, conformal limits and coverage nominal → conformal; the normalised check beside the raw one |
+| Abweichungsprüfung | runs without the short ones or all | M5, H10: rings outside, share explained, consistent with geology, not checkable with the completeness of the shift logs; the band chart; counts per cause; every run with its evidence; sensitivity of k; F14 persistence; set-point steps |
 | Ground-Vorhersage | error rate of the conformal set 10/20/30 % | chosen model, rings inside the area of applicability, coverage measured per Bohrung against the target, mean set size, the rings over the station |
 | Ringe über Station | — | one lane per class: wash = Längsschnitt, tick = prediction (faint outside the area of applicability), diamond = observed class at a reference Bohrung; crosshair with every value of the ring |
 | Übereinstimmung nach Abstand | — | H12: share of rings as the Längsschnitt per band of distance to the next Bohrung, with interval and n |
-| Datentabelle | only rings that differ from the Längsschnitt; *Als CSV* | the prediction per ring, sortable, 100 per page |
+| Datentabelle | only rings that differ from the Längsschnitt; only rings outside the band; *Als CSV* | the prediction and the check per ring, sortable, 100 per page |
 | GroundTwin-Paket | *Paket (ZIP)* | the package of GroundML and what is in it |
 
 Charts follow the family's dark surface: classes in a fixed order of a palette checked for colour-vision deficiency
 against the surface (`--c1` … `--c6`, *gemischt* neutral grey), thin marks, hairline grids, a tooltip on every mark,
-and every number of a chart also in a table of the same widget.
+and every number of a chart also in a table of the same widget. The causes of a deviation have their own colours,
+checked as a set against the surface (machine violet ■, operation magenta ◆), the status colour *warning* for
+"consistent with geology" always with ⚑ and its text, neutral grey for the short and the not checkable (○); a colour
+never stands alone.
 
 ## 3 Runs
 

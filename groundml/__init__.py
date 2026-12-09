@@ -5,7 +5,7 @@ die Widgets in groundml.widgets sind der Adapter fuer die Oberflaeche von Orange
 """
 from pathlib import Path
 
-__version__ = "0.3.1"
+__version__ = "0.4.0"
 APP = "ground-ml"
 PAKETORDNER = Path(__file__).resolve().parent
 WURZEL = PAKETORDNER.parent
