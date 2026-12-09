@@ -8,7 +8,10 @@
   --link: #8fc6ff; --kopf: 3.3rem;
   /* Kategorien der Widgets (nur Kennzeichen der Knoten, nie Daten) */
   --k-daten: #d28e05; --k-auswahl: #e76624; --k-modell: #e24d8b; --k-bewertung: #00a888; --k-vorhersage: #338ced;
-  --k-ausgabe: #9887ef;
+  --k-ausgabe: #9887ef; --k-pruefung: #eb6263;
+  /* Ursachen einer Abweichung (Abweichungspruefung): zwei Kategorien geprueft (Palette 7 und 5, dunkel); die
+     moegliche Geologie traegt die Status-Farbe Warnung immer mit ⚑ und Text; der Rest neutral */
+  --a-maschine: #9887ef; --a-betrieb: #e24d8b; --a-geologie: #fbb315; --a-kurz: #8f969f; --a-luecke: #8f969f;
   /* Klassen (Einheiten an der Ortsbrust), Reihenfolge fest; "gemischt" neutral */
   --c1: #338ced; --c2: #e76624; --c3: #00a888; --c4: #d28e05; --c5: #e24d8b; --c6: #0aac23; --c-gemischt: #8f969f;
 }
@@ -95,8 +98,8 @@ a.familie-app:hover { color: var(--text); background: var(--flaeche-2); }
 .werkzeug.aus .aus-marke { color: var(--leise); }
 
 .leinwand-bereich { position: relative; background: var(--flaeche); border: 1px solid var(--linie); border-radius: 6px; overflow: hidden; }
-#leinwand { display: block; width: 100%; height: clamp(300px, 44vh, 470px); touch-action: none; user-select: none; }
-.leinwand-hinweis { position: absolute; left: 10px; bottom: 6px; margin: 0; pointer-events: none; }
+#leinwand { display: block; width: 100%; height: clamp(340px, 54vh, 580px); touch-action: none; user-select: none; }
+.leinwand-hinweis { position: absolute; left: 10px; top: 6px; margin: 0; pointer-events: none; }
 .knoten { cursor: pointer; }
 .knoten .kreis { fill: color-mix(in srgb, var(--k) 20%, var(--flaeche)); stroke: color-mix(in srgb, var(--k) 80%, transparent); stroke-width: 2; }
 .knoten:hover .kreis { fill: color-mix(in srgb, var(--k) 30%, var(--flaeche)); }

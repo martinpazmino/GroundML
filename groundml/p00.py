@@ -8,8 +8,14 @@ Vaults sichtbar werden:
   Interpolation): an den Bohrungen stimmt er, dazwischen nicht immer (H12);
 - die Kennzahlen je Ring folgen dem Boden mit Rauschen, das von Ring zu Ring traegt (AR(1)): Nachbarringe sind sich
   aehnlich, zufaellige Splits schoenen (H09);
-- der Stuetzdruck folgt dem erwarteten Boden (der Bediener stellt ihn nach dem Laengsschnitt ein, L01 Teil B);
-- die Anlaufphase verzerrt die ersten Ringe (H08).
+- der Stuetzdruck folgt dem erwarteten Boden (der Bediener stellt ihn nach dem Laengsschnitt ein, L01 Teil B), und
+  Vorschubkraft und Drehmoment steigen mit ihm (F09, Bilgin 2023: der Stuetzdruck verschiebt Schub, Moment und SE);
+- die Anlaufphase verzerrt die ersten Ringe (H08);
+- Ringe ausserhalb ihres Erwartungsbands mit den vier Ursachen der Abweichungspruefung (D8.3, H10): verschlissene
+  Werkzeuge vor einem Werkzeugwechsel (Maschine), eine Stufe im Stuetzdruck (Betrieb), eine Linse, die keine Bohrung
+  trifft (unerklaert, vereinbar mit einer geologischen Abweichung), eine Luecke in den Schichtberichten (nicht
+  pruefbar);
+- Schichtberichte nur mit Ring, Zeit und Taetigkeit: keine Schicht, keine Namen, kein Freitext (DSGVO, § 87 BetrVG).
 """
 from __future__ import annotations
 
@@ -27,6 +33,8 @@ KLASSEN = ("Quartärer Sand", "Geschiebemergel", "Tertiärer Ton")
 SCHICHTEN = ((1000.0, "Quartärer Sand"), (1236.0, "Geschiebemergel"), (1511.0, "Tertiärer Ton"),
              (1797.0, "Quartärer Sand"), (2063.0, "Geschiebemergel"), (2290.0, "Tertiärer Ton"))
 GEMISCHT_M = 8.0                       # ±m um eine wahre Grenze: gemischte Ortsbrust
+# Linse, die keine Bohrung trifft und der Laengsschnitt nicht kennt (zwischen B14 und B15, ausserhalb jedes Fensters)
+LINSEN = ((1917.0, 1933.0, "Geschiebemergel"),)
 # Mittel je Einheit: TPI [kNm/(mm/U)], FPI [kN/(mm/U)], SE_rot [MJ/m³], Penetration [mm/U]
 MITTEL = {"Quartärer Sand": (190.0, 900.0, 7.0, 20.0), "Geschiebemergel": (380.0, 1450.0, 13.0, 12.0),
           "Tertiärer Ton": (300.0, 1250.0, 10.5, 14.0)}
@@ -36,6 +44,15 @@ START = 1000.0
 RINGE = 700
 ANLAUF = 40
 BOHRUNG_ABSTAND = 70.0
+SCHUB_JE_BAR = 0.40                    # +40 % Vorschubkraft je bar Stuetzdruck ueber dem Ueblichen der Einheit
+MOMENT_JE_BAR = 0.25                   # +25 % Drehmoment (und SE) je bar
+# Ursachen ausserhalb des Bands (Ringnummern, alle ausserhalb der Fenster ±10 m)
+VERSCHLEISS = (172, 176)               # Werkzeuge verschlissen; Werkzeugwechsel an Ring 177
+WERKZEUGWECHSEL = 177
+DRUCKSTUFE = (347, 353)                # Stuetzdruck +1 bar (Bediener), danach zurueck
+DRUCKSTUFE_BAR = 1.5
+LUECKE = (601, 640)                    # keine Schichtberichte
+LUECKE_AUSREISSER = (628, 630)         # Ringe mit hohen Kennzahlen in der Luecke
 
 
 def _einheit(station: float, grenzen: tuple) -> str:
@@ -47,10 +64,32 @@ def _einheit(station: float, grenzen: tuple) -> str:
 
 
 def wahrer_boden(station: float) -> str:
+    for von, bis, e in LINSEN:
+        if von <= station <= bis:
+            return e
     for beginn, _ in SCHICHTEN[1:]:
         if abs(station - beginn) <= GEMISCHT_M:
             return "gemischt"
     return _einheit(station, SCHICHTEN)
+
+
+def anteile(station: float) -> dict[str, float]:
+    """Wahrer Anteil jeder Einheit an der Ortsbrust: rein, an einer Grenze linear 26–74 % (gemischt, < 75 %)."""
+    out = {k: 0.0 for k in KLASSEN}
+    for von, bis, e in LINSEN:
+        if von <= station <= bis:
+            out[e] = 1.0
+            return out
+    for beginn, e in SCHICHTEN[1:]:
+        if abs(station - beginn) <= GEMISCHT_M:
+            vorher = _einheit(beginn - GEMISCHT_M - 1, SCHICHTEN)
+            nachher = e
+            a = 0.5 + 0.24 * (station - beginn) / GEMISCHT_M
+            out[nachher] += a
+            out[vorher] += 1.0 - a
+            return out
+    out[_einheit(station, SCHICHTEN)] = 1.0
+    return out
 
 
 def bohrungen() -> list[tuple[str, float, float]]:
@@ -82,6 +121,7 @@ def ringtabelle(seed: int = 0) -> tuple[pd.DataFrame, list[str]]:
     boh = bohrungen()
     zeilen, wahr = [], []
     rauschen = np.zeros(4)
+    druck_rauschen = 0.0
     for r in range(1, RINGE + 1):
         s = START + (r - 0.5) * RINGBREITE
         w = wahrer_boden(s)
@@ -96,9 +136,18 @@ def ringtabelle(seed: int = 0) -> tuple[pd.DataFrame, list[str]]:
         anlauf = r <= ANLAUF
         if anlauf:
             wert = wert * np.array([1.25, 1.15, 1.25, 0.8])
-        tpi, fpi, se, pen = wert
         erwartet = _einheit(s, progn)
-        druck = STUETZDRUCK[erwartet] + rng.normal(0, 0.05)
+        druck_rauschen = 0.8 * druck_rauschen + rng.normal(0, 0.07)
+        druck = STUETZDRUCK[erwartet] + druck_rauschen
+        if DRUCKSTUFE[0] <= r <= DRUCKSTUFE[1]:
+            druck += DRUCKSTUFE_BAR
+        mehr = druck - STUETZDRUCK[erwartet]
+        wert = wert * np.array([1 + MOMENT_JE_BAR * mehr, 1 + SCHUB_JE_BAR * mehr, 1 + MOMENT_JE_BAR * mehr, 1.0])
+        if VERSCHLEISS[0] <= r <= VERSCHLEISS[1]:
+            wert = wert * np.array([1.35, 1.10, 1.35, 1.0])
+        if LUECKE_AUSREISSER[0] <= r <= LUECKE_AUSREISSER[1]:
+            wert = wert * np.array([1.40, 1.15, 1.40, 1.0])
+        tpi, fpi, se, pen = wert
         drehzahl = 1.4 + rng.normal(0, 0.03)
         name, station_b, _ = min(boh, key=lambda b: abs(b[1] - s))
         zeilen.append({
@@ -112,6 +161,7 @@ def ringtabelle(seed: int = 0) -> tuple[pd.DataFrame, list[str]]:
             "stuetzdruck_median": druck, "stuetzdruck_iqr": abs(rng.normal(0.05, 0.01)),
             "fpi_median": fpi, "fpi_iqr": abs(rng.normal(60, 15)), "tpi_median": tpi, "tpi_iqr": abs(rng.normal(15, 4)),
             "se_rot_median": se, "se_rot_iqr": abs(rng.normal(0.6, 0.15)),
+            **{f"ortsbrust_anteil[{k}]": 100.0 if k == erwartet else 0.0 for k in KLASSEN},     # in % (Woerterbuch)
             "ortsbrust_einheit": erwartet, "geo_quelle": "prognose", "naechste_bohrung": name,
             "abstand_bohrung": round(abs(station_b - s), 2), "fenster_id": None,
         })
@@ -140,11 +190,35 @@ def bohrungsfenster(ringe: pd.DataFrame) -> pd.DataFrame:
             z = {"fenster_id": f"{name}±{w:g}", "bohrung_id": name, "station": s, "station_unsicher": None,
                  "versatz": versatz, "halbbreite": w, "ringe": ", ".join(str(r) for r in drin["ring"]),
                  "ringe_gueltig": len(gueltig), "ausschluss": "; ".join(gruende), "versatz_bekannt": "ja",
+                 **{f"ortsbrust_anteil[{k}]": 100.0 * v for k, v in anteile(s).items()},
                  "ortsbrust_einheit": wahrer_boden(s), "laengsschnitt_einheit": _einheit(s, progn)}
             for c in kennzahlen:
                 z[c] = float(np.median(gueltig[c])) if len(gueltig) else np.nan
             zeilen.append(z)
     return pd.DataFrame(zeilen)
+
+
+def schichtberichte() -> pd.DataFrame:
+    """Taetigkeiten je Ringbereich wie GroundTunnel sie aus den Schichtberichten uebernimmt, ohne Schicht, Namen und
+    Freitext: Vortrieb in Bloecken zu 10 Ringen (ausser in der Luecke), dazu Werkzeugwechsel, Wartung, Stillstand."""
+    zeilen = []
+    beginn = pd.Timestamp("2026-03-02 06:00")
+
+    def eintrag(von, bis, taetigkeit, dauer, wechsel=None):
+        t0 = beginn + pd.Timedelta(hours=1.5 * (von - 1))
+        zeilen.append({"datum": t0.strftime("%Y-%m-%d"), "zeit_von": t0.strftime("%H:%M"),
+                       "zeit_bis": (t0 + pd.Timedelta(minutes=dauer)).strftime("%H:%M"), "dauer": float(dauer),
+                       "ring_von": von, "ring_bis": bis, "station_von": START + (von - 1) * RINGBREITE,
+                       "station_bis": START + bis * RINGBREITE, "taetigkeit": taetigkeit,
+                       "werkzeugwechsel_anzahl": wechsel})
+    for von in range(1, RINGE + 1, 10):
+        bis = min(von + 9, RINGE)
+        if bis < LUECKE[0] or von > LUECKE[1]:
+            eintrag(von, bis, "vortrieb", 900.0)
+    eintrag(WERKZEUGWECHSEL, WERKZEUGWECHSEL, "werkzeugwechsel", 240.0, 12)
+    eintrag(300, 300, "stillstand", 90.0)
+    eintrag(420, 420, "wartung", 180.0)
+    return pd.DataFrame(zeilen).sort_values(["ring_von", "taetigkeit"]).reset_index(drop=True)
 
 
 def _sha(p: Path) -> str:
@@ -168,6 +242,8 @@ def paket(ordner: Path | str, seed: int = 0, ungeprueft: tuple[str, ...] = ("B3"
     ringe.loc[ringe["fenster_id"].notna(), "geo_quelle"] = "beobachtung"
     ringe.to_parquet(ordner / "tabellen" / "ringtabelle.parquet", index=False)
     fenster.to_parquet(ordner / "tabellen" / "bohrungsfenster.parquet", index=False)
+    berichte = schichtberichte()
+    berichte.to_parquet(ordner / "tabellen" / "schichtberichte.parquet", index=False)
     herkunft = {"app": "ground-model", "projekt": "P00", "ruecklink": "",
                 "bohrungen": {b: {"geprueft": b not in ungeprueft} for b, _, _ in bohrungen()}}
     (gm / "herkunft.json").write_text(json.dumps(herkunft, ensure_ascii=False), encoding="utf-8")
@@ -183,7 +259,10 @@ def paket(ordner: Path | str, seed: int = 0, ungeprueft: tuple[str, ...] = ("B3"
                            "sha256": _sha(ordner / "tabellen" / "ringtabelle.parquet"), "rows": len(ringe)},
                           {"path": "tabellen/bohrungsfenster.parquet", "type": "Bohrungsfenster",
                            "thema": "bohrungsfenster", "sha256": _sha(ordner / "tabellen" / "bohrungsfenster.parquet"),
-                           "rows": len(fenster)}],
+                           "rows": len(fenster)},
+                          {"path": "tabellen/schichtberichte.parquet", "type": "Schichtberichte",
+                           "thema": "schichtberichte", "sha256": _sha(ordner / "tabellen" / "schichtberichte.parquet"),
+                           "rows": len(berichte)}],
                 "inherits": [{"manifest": "geerbt/ground-model/ground-package.json",
                               "sha256": _sha(gm / "ground-package.json"), "from": "ground-model"}]}
     p = ordner / "ground-package.json"

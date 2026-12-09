@@ -20,7 +20,7 @@ from pydantic import BaseModel
 from . import __version__, PAKETORDNER
 from . import paket as pk
 from . import tabellen as tb
-from .arbeitsplatz import ArbeitsplatzFehler, Arbeitsplatz, standard_wurzel
+from .arbeitsplatz import BEISPIEL, ArbeitsplatzFehler, Arbeitsplatz, standard_wurzel
 from .woerterbuch import Woerterbuch, standard
 
 WEB = PAKETORDNER / "web"
@@ -79,7 +79,8 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
         return {"app": "ground-ml", "version": __version__, "woerterbuch": w.kennung, "quellcode": QUELLCODE,
                 "groundmodel": os.environ.get("GROUNDML_GROUNDMODEL", "http://localhost:8500"),
                 "groundtunnel": os.environ.get("GROUNDML_GROUNDTUNNEL", "http://localhost:8600"),
-                "standard_merkmale": list(tb.STANDARD_MERKMALE)}
+                "standard_merkmale": list(tb.STANDARD_MERKMALE),
+                "beispiel": {"kennung": BEISPIEL, "name": "Beispielvortrieb"}}
 
     @app.get("/api/workflow.ows")
     def workflow() -> FileResponse:
@@ -116,6 +117,13 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
     @app.post("/api/paket/demo")
     def paket_demo() -> dict:
         return ap.paket_demo()
+
+    @app.post("/api/paket/beispiel")
+    def paket_beispiel() -> dict:
+        try:
+            return ap.paket_beispiel()
+        except ArbeitsplatzFehler as e:
+            raise _fehler(e, 500) from e
 
     @app.get("/api/paket/{id}")
     def paket_ansicht(id: str, halbbreite: float = 5.0, ohne_ungepruefte: bool = False) -> dict:

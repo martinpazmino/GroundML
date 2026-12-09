@@ -55,6 +55,8 @@ handoff is tested (`tests/test_groundtunnel.py`).
 | M2 | Confidence per ring: conformal sets, area of applicability, agreement by distance (H12) | built |
 | M3 | Orange add-on: Ground-Paket, Ground-Bewertung, Ground-Vorhersage, example workflow | built |
 | M3b | Web page in the style of Orange (toolbox, canvas, widget windows, runs with progress), `?pkg=` from GroundTunnel ([06](06_web_page.md)) | built |
-| M4 | Nested cross-validation for tuned learners; distance-matched check (NNDM) | next |
-| M5 | Expected bands per class and the deviation check (machine → operation → "unexplained") with GroundTunnel | planned |
-| M6 | Shares of the face (composition) as a regression target; continuous indices where lab values exist | planned |
+| M4 | LDA as the simplest learner; NNDM, nested cross-validation, permutation importance (and the area of applicability weighted by it) ([02 §3](02_method_from_the_vault.md#3-validation-baselines-and-the-choice)) | built (0.4) |
+| M5 | Expected bands per class (conformal) and the deviation check (machine → operation → unexplained / not checkable) with the shift logs of GroundTunnel ([02 §6](02_method_from_the_vault.md#6-expected-band-and-deviation-check-m5)) | built (0.4) |
+| M6 | Shares of the face (composition) as a regression target ([02 §7](02_method_from_the_vault.md#7-composition-of-the-face-m6)) | built (0.4); continuous indices where lab values exist: open |
+| RQ1 | Effect sizes per Kennzahl (Cliff's delta) and change points (PELT, H04) ([02 §8](02_method_from_the_vault.md#8-which-kennzahl-separates-the-classes-rq1)) | built (0.4) |
+| next | Real drive (P01) privately, never in the repository; lab values; face mapping as labels | open |

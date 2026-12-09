@@ -15,7 +15,7 @@ cross-validation; three widgets bring it into Orange's canvas next to every Oran
 
 More in [docs/01 GroundML in the Ground Family](docs/01_groundml.md).
 
-## What it does (0.1)
+## What it does
 
 - **Reads the package of GroundTunnel** (`ground-package/0.1`, folder or ZIP): checks schema, dictionary version and
   every sha256; follows the chain back to GroundModel to know which boreholes are reviewed
@@ -27,12 +27,22 @@ More in [docs/01 GroundML in the Ground Family](docs/01_groundml.md).
   simplest within one standard error ([docs/02 §3](docs/02_method_from_the_vault.md)).
 - **Per ring**: prediction, conformal set with its coverage measured per borehole, area of applicability, agreement
   with the Längsschnitt by distance to the next borehole ([docs/02 §4](docs/02_method_from_the_vault.md)).
-- **Writes a package** for GroundTwin with the prediction, the evaluation and the full chain it came from.
+- **Robustness** (0.4): LDA as the simplest learner, NNDM, nested cross-validation, permutation importance (which
+  also weights the area of applicability) ([docs/02 §3](docs/02_method_from_the_vault.md)).
+- **Expected band and deviation check** (0.4): P10–P90 per class from the rings of the windows, widened conformally;
+  every ring checked under the class of the Längsschnitt; runs outside attributed to machine, operation, not checkable
+  or unexplained – consistent with a possible geological deviation, with the shift logs from GroundTunnel (time, ring
+  and activity only) ([docs/02 §6](docs/02_method_from_the_vault.md)).
+- **Composition of the face** as shares per unit, and **which Kennzahl separates the classes** (Cliff's delta) with
+  change points along the drive (PELT) (0.4, [docs/02 §7–8](docs/02_method_from_the_vault.md)).
+- **Writes a package** for GroundTwin with the prediction, the check per ring, the evaluation and the full chain it
+  came from.
 - **In Orange**: widgets *Ground-Paket*, *Ground-Bewertung*, *Ground-Vorhersage* and an example workflow
   ([docs/03](docs/03_orange.md)).
 - **Its own page in the style of Orange** (0.3): toolbox, canvas of widgets and links, a window per widget (package,
-  features, learners, evaluation, confusion matrix, H09, prediction, rings over the station, agreement by distance,
-  data table, package for GroundTwin); opened from GroundTunnel with `?pkg=` ([docs/06](docs/06_web_page.md)).
+  features, Kennzahlen, learners, evaluation, confusion matrix, H09, robustness, prediction, rings over the station,
+  agreement by distance, composition, expected band, deviation check, data table, package for GroundTwin); opened from
+  GroundTunnel with `?pkg=` ([docs/06](docs/06_web_page.md)).
 
 ## See it locally
 
@@ -48,9 +58,10 @@ pip install -r requirements.txt -c constraints.txt    # Python 3.13; with anothe
 python -m groundml server                             # opens http://127.0.0.1:8700 (--kein-browser: it does not)
 ```
 
-With the whole family on one machine: GroundModel `start.bat` (8500), GroundTunnel `python -m groundtunnel server`
+With the whole family on one machine: GroundModel `start.bat` (8500), GroundTunnel `python -m groundtunnel server --beispiel`
 (8600), GroundML `start.bat` (8700). In GroundTunnel *Auswertung* → *Weiter in GroundML* opens this page with the
-package; the header switch of every app links the other two.
+package; the header switch of every app links the other two. The **Beispielvortrieb** is the main example of the
+family ([docs/07](docs/07_example_drive.md)): open it in one app and the switch opens the same drive in the others.
 
 ## Quick start
 
@@ -58,7 +69,7 @@ package; the header switch of every app links the other two.
 python -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt -c constraints.txt    # Python 3.13; with another version, without -c
 pip install -e .                                      # registers the add-on in Orange
-python -m groundml server                             # the page: http://127.0.0.1:8700 (P00 with one click)
+python -m groundml server                             # the page: http://127.0.0.1:8700 (the Beispielvortrieb on first start)
 python -m groundml demo --ordner /tmp/p00             # synthetic drive P00: package → learn → package
 python -m groundml lernen <paket von GroundTunnel> --ziel <ordner>
 python -m Orange.canvas                               # category GroundML; Help → Example Workflows

@@ -28,6 +28,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from . import WURZEL
 from . import bewertung as bw
 from . import lernen
 from . import paket as pk
@@ -36,7 +37,9 @@ from .woerterbuch import Woerterbuch, standard
 
 LOG = logging.getLogger(__name__)
 ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
-LERNER = {"lr": "Logistische Regression (L2)", "rf": "Random Forest"}
+BEISPIEL = "beispielvortrieb"                      # Hauptbeispiel der Ground Family, in allen drei Apps (docs/07)
+BEISPIEL_ORDNER = WURZEL / "beispiel" / "paket"
+LERNER = {"lda": "LDA (Schrumpfung)", "lr": "Logistische Regression (L2)", "rf": "Random Forest"}
 HALBBREITEN = (2.0, 5.0, 10.0)
 ALPHAS = (0.1, 0.2, 0.3)
 BOOTSTRAPS = (200, 500, 1000)
@@ -164,6 +167,18 @@ class Arbeitsplatz:
         def schreiben(inhalt: Path) -> None:
             p00.paket(inhalt, seed=seed)
         return self._ablegen(f"p00-{seed}", "P00 (synthetisch)", "demo", schreiben)
+
+    def paket_beispiel(self) -> dict:
+        """Der Beispielvortrieb der Ground Family (docs/07): das Paket, das GroundTunnel fuer ihn schreibt, abgelegt in
+        beispiel/paket (erfunden, ML7). Liegt es schon im Arbeitsplatz, bleibt es mit seinen Laeufen."""
+        if (self._paketordner(BEISPIEL) / "meta.json").is_file():
+            return self.paket_uebersicht(BEISPIEL)
+        if not (BEISPIEL_ORDNER / pk.MANIFEST).is_file():
+            raise ArbeitsplatzFehler(f"Beispiel fehlt: {BEISPIEL_ORDNER} (GroundTunnel werkzeuge/beispiel_kette.py)")
+
+        def schreiben(inhalt: Path) -> None:
+            shutil.copytree(BEISPIEL_ORDNER, inhalt, dirs_exist_ok=True)
+        return self._ablegen(BEISPIEL, "Beispielvortrieb (Ground Family, synthetisch)", "beispiel", schreiben)
 
     def _manifest(self, id: str) -> Path:
         inhalt = self._paketordner(id) / "inhalt"

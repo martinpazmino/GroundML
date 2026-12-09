@@ -52,10 +52,32 @@ def test_bericht_traegt_die_lehren_des_vaults(ergebnis, p00):
     assert treffer > haeufigste
 
 
-def test_ablauf_ist_wiederholbar(p00):
-    a = ausfuehren(p00[0], bootstrap=100)
-    b = ausfuehren(p00[0], bootstrap=100)
-    assert a["bewertung"] == b["bewertung"] and a["konform"] == b["konform"]
+def test_ablauf_ist_wiederholbar(ergebnis, p00):
+    a = ergebnis[0]
+    b = ausfuehren(p00[0], bootstrap=200)
+    for teil in ("bewertung", "konform", "band", "robustheit", "zusammensetzung", "kennwerte", "anwendbarkeit"):
+        assert a[teil] == b[teil], teil
+
+
+def test_bericht_m4_bis_m6(ergebnis):
+    """Die Teile aus M4–M6 und RQ1 stehen im Bericht und in der Vorhersage; der Bericht ist strenges JSON."""
+    bericht, ziel = ergebnis
+    json.dumps(bericht, allow_nan=False)
+    r = bericht["robustheit"]
+    assert {"nndm", "verschachtelt", "wichtigkeit"} <= set(r)
+    assert sum(r["wichtigkeit"]["gewichte"].values()) == pytest.approx(1.0, abs=1e-3)
+    assert bericht["anwendbarkeit"]["gewichtet"] and bericht["anwendbarkeit"]["gewichte"]
+    b = bericht["band"]
+    assert b["groesse"] == "se_rot_median" and set(b["zusammenfassung"]["je_klasse"]) == set(b["klassen_text"])
+    assert b["normalisiert"]["sollwerte"] and "F09" in b["normalisiert"]["vorbehalt"]
+    assert bericht["kennwerte"]["effektstaerken"]["merkmale"] and bericht["kennwerte"]["wechselpunkte"]["grenzen_laengsschnitt"]
+    z = bericht["zusammensetzung"]
+    assert {zeile["modell"] for zeile in z["bewertung"]} >= {"Ridge (L2)", "Baseline: Längsschnitt ohne diese Bohrung"}
+    import pandas as pd
+    v = pd.read_parquet(ziel / "vorhersage.parquet")
+    assert {"band_lo", "band_hi", "band_flag", "abweichung", "abweichung_grund", "band_normiert"} <= set(v.columns)
+    assert set(v["band_flag"]) <= {"ja", "nein", "kein Band"}
+    assert set(v.loc[v["band_flag"] == "ja", "abweichung"]) <= set(b["klassen_text"])
 
 
 def test_kommandozeile(p00, tmp_path, capsys):
@@ -95,7 +117,7 @@ class TestWidgets(orange_tests.WidgetTest):
         self.send_signal(b.Inputs.referenz, ref, widget=b)
         tabelle = self.get_output(b.Outputs.bewertung, widget=b)
         results = self.get_output(b.Outputs.ergebnisse, widget=b)
-        assert tabelle is not None and len(tabelle) == 5 and results is not None
+        assert tabelle is not None and len(tabelle) == 6 and results is not None    # drei Lerner, drei Baselines
         gewaehlt = tabelle.get_column("gewaehlt")
         assert gewaehlt.sum() == 1
 

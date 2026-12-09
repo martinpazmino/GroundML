@@ -1,0 +1,73 @@
+"""Der Beispielvortrieb der Ground Family (docs/07, ML20): das Paket von GroundTunnel ist gueltig und vollstaendig,
+die Seite laedt es, und ein Lauf bringt jede erfundene Ursache an ihren Platz (GroundTunnel docs/08)."""
+from __future__ import annotations
+
+import json
+
+import numpy as np
+import pandas as pd
+import pytest
+from fastapi.testclient import TestClient
+
+from groundml import paket as pk
+from groundml.arbeitsplatz import BEISPIEL, BEISPIEL_ORDNER, Arbeitsplatz
+from groundml.lernen import ausfuehren
+from groundml.server import app_bauen
+
+# Ereignisse des Beispielvortriebs (GroundTunnel groundtunnel/beispiel.py): Verschleiss vor dem Werkzeugwechsel an
+# Ring 337, Druckstufe des Bedieners ab Ring 580, Sandlinse um die Ringe 790–815, Anlaufphase 60 Ringe
+VERSCHLEISS, DRUCKSTUFE, LINSE, ANLAUF = 333, 583, 800, 45
+
+
+@pytest.fixture(scope="module")
+def bericht(tmp_path_factory):
+    ziel = tmp_path_factory.mktemp("bsp")
+    return ausfuehren(BEISPIEL_ORDNER, ziel, bootstrap=200), ziel
+
+
+def test_paket_gueltig_mit_kette_und_schichtberichten():
+    p = pk.lesen(BEISPIEL_ORDNER)
+    assert p.gueltig, p.befunde
+    assert p.manifest["project"] == BEISPIEL and p.kette() == ["ground-tunnel", "ground-model"]
+    assert {"ringtabelle", "bohrungsfenster", "schichtberichte"} <= {f.get("thema") for f in p.manifest["files"]}
+    herkunft = p.herkunft("ground-model")
+    assert [k for k, v in herkunft["bohrungen"].items() if not v["geprueft"]] == ["BK 7"]
+
+
+def test_lauf_bringt_jede_ursache_an_ihren_platz(bericht):
+    b, ziel = bericht
+    assert b["hinweise"] == [] or all("Zusammensetzung" in h for h in b["hinweise"]), b["hinweise"]
+    assert b["fenster"] == 12 and b["gewaehlt"]
+    werte = {z["modell"]: z["balanced_accuracy"] for z in b["bewertung"]}
+    assert werte[b["gewaehlt"]] > werte["Baseline: Längsschnitt ohne diese Bohrung"]
+    laeufe = b["band"]["laeufe"]
+
+    def klasse(ring):
+        return next((l["klasse"], l["grund"]) for l in laeufe if l["von"] <= ring <= l["bis"])
+    assert klasse(VERSCHLEISS)[0] == "maschine" and "Werkzeugwechsel" in klasse(VERSCHLEISS)[1]
+    assert klasse(DRUCKSTUFE)[0] == "betrieb" and "Stützdruck" in klasse(DRUCKSTUFE)[1]
+    assert klasse(LINSE)[0] == "geologie_moeglich"
+    assert klasse(ANLAUF)[0] == "betrieb" and "Anlaufphase" in klasse(ANLAUF)[1]
+    assert b["band"]["zusammenfassung"]["berichte"] and b["band"]["zusammenfassung"]["abdeckung_berichte"] > 0.95
+    v = pd.read_parquet(ziel / "vorhersage.parquet")
+    assert len(v) == 900 and set(v["band_flag"]) <= {"ja", "nein", "kein Band"}
+
+
+def test_anteile_in_prozent_werden_bruchteile(bericht):
+    z = bericht[0]["zusammensetzung"]
+    assert z is not None and all(0 <= r["mae"] <= 1 for r in z["bewertung"])
+    assert z["huerde_mae"] < 0.5                    # in Prozent gelesen waere der Fehler um 30
+
+
+def test_seite_laedt_das_beispiel(tmp_path):
+    ap = Arbeitsplatz(tmp_path / "arbeit")
+    c = TestClient(app_bauen(ap.wurzel))
+    assert c.get("/api/info").json()["beispiel"]["kennung"] == BEISPIEL
+    p = c.post("/api/paket/beispiel").json()
+    assert p["id"] == BEISPIEL and p["gueltig"]
+    assert c.post("/api/paket/beispiel").json()["id"] == BEISPIEL           # bleibt, wie es ist
+    assert [x["id"] for x in c.get("/api/pakete").json()] == [BEISPIEL]
+    a = c.get(f"/api/paket/{BEISPIEL}").json()
+    assert sum(1 for f in a["fenster"] if f["referenz"]) == 12
+    json.dumps(a)
+    assert np.isfinite(a["ringe"]["station_von"])

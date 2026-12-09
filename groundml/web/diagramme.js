@@ -231,3 +231,177 @@ function paarBalken(container, paare) {
   });
   return s;
 }
+
+/* Ursache einer Abweichung: Farbe (geprüft, stil.css --a-*), Zeichen und Text gehören zusammen (nie Farbe allein). */
+const URSACHEN = {
+  maschine: { farbe: "--a-maschine", zeichen: "■", text: "erklärt: Maschine" },
+  betrieb: { farbe: "--a-betrieb", zeichen: "◆", text: "erklärt: Betrieb" },
+  geologie_moeglich: { farbe: "--a-geologie", zeichen: "⚑", text: "unerklärt – vereinbar mit Geologie" },
+  unerklaert_kurz: { farbe: "--a-kurz", zeichen: "•", text: "unerklärt, kürzer als k" },
+  nicht_pruefbar: { farbe: "--a-luecke", zeichen: "○", text: "nicht prüfbar (Datenlücke)" },
+};
+function ursacheMarke(s, klasse, cx, cy, flaeche) {
+  const u = URSACHEN[klasse];
+  if (!u) return;
+  const f = farbe(u.farbe);
+  if (klasse === "maschine") s.append(svg("rect", { x: cx - 4.5, y: cy - 4.5, width: 9, height: 9, rx: 1.5, fill: f, stroke: flaeche, "stroke-width": 1.5 }));
+  else if (klasse === "betrieb") s.append(svg("rect", { x: cx - 4.5, y: cy - 4.5, width: 9, height: 9, fill: f, stroke: flaeche, "stroke-width": 1.5, transform: `rotate(45 ${cx} ${cy})` }));
+  else if (klasse === "nicht_pruefbar") s.append(svg("circle", { cx, cy, r: 4.5, fill: "none", stroke: f, "stroke-width": 2 }));
+  else s.append(svg("circle", { cx, cy, r: klasse === "geologie_moeglich" ? 5 : 3.5, fill: f, stroke: flaeche, "stroke-width": 1.5 }));
+}
+
+/* Erwartungsband entlang der Station: Fläche = konformes Band der Klasse des Längsschnitts am Ring, Linie = Antwort
+   je Ring, Marken = Ringe außerhalb nach Ursache; oben ein Streifen mit der Einheit des Längsschnitts. Optional
+   Wechselpunkte (PELT) als Haarlinien. Fadenkreuz mit allen Werten des Rings. */
+function bandDiagramm(container, ringe, klassen, { groesse = "", wechselpunkte = [], hoehe = 300 } = {}) {
+  const zeilen = ringe.filter((r) => r.band_wert !== null && r.band_wert !== undefined);
+  if (!zeilen.length) return leer("Keine Werte der Antwort in den Ringen.");
+  const W = breiteVon(container, 480), links = 56, rechts = 16, oben = 26, unten = 30, H = hoehe;
+  const st = zeilen.map((r) => r.station_schneidrad ?? r.ring);
+  const werte = zeilen.flatMap((r) => [r.band_wert, r.band_lo, r.band_hi]).filter((v) => v !== null && Number.isFinite(v));
+  const lo = Math.min(...st), hi = Math.max(...st);
+  let y0 = Math.min(...werte), y1 = Math.max(...werte);
+  const rand = (y1 - y0) * 0.06; y0 -= rand; y1 += rand;
+  const x = skala(lo, hi, links, W - rechts), y = skala(y0, y1, H - unten, oben + 12);
+  const s = svg("svg", { klasse: "diagramm", viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img",
+    "aria-label": `Antwort ${groesse} je Ring mit dem Erwartungsband der Klasse des Längsschnitts` });
+  for (const t of ticks(y0, y1, 4)) {
+    s.append(svg("line", { klasse: "gitter", x1: links, x2: W - rechts, y1: y(t), y2: y(t) }));
+    s.append(svg("text", { x: links - 6, y: y(t) + 4, "text-anchor": "end", klasse: "zahl", text: t.toLocaleString("de-DE") }));
+  }
+  s.append(svg("line", { klasse: "achse", x1: links, x2: W - rechts, y1: H - unten, y2: H - unten }));
+  for (const t of ticks(lo, hi, Math.max(3, Math.floor((W - links) / 110)))) {
+    s.append(svg("line", { klasse: "achse", x1: x(t), x2: x(t), y1: H - unten, y2: H - unten + 4 }));
+    s.append(svg("text", { x: x(t), y: H - 10, "text-anchor": "middle", klasse: "zahl", text: t.toLocaleString("de-DE") }));
+  }
+  // Streifen: Einheit des Längsschnitts; Band je zusammenhängendem Abschnitt gleicher Grenzen
+  const band = farbe("--text");
+  let start = 0;
+  for (let i = 1; i <= zeilen.length; i++) {
+    const a = zeilen[start], c = zeilen[i];
+    if (c && c.laengsschnitt_einheit === a.laengsschnitt_einheit && c.band_lo === a.band_lo) continue;
+    const x0 = x(st[start]), x1 = x(st[i - 1]);
+    if (klassen.includes(a.laengsschnitt_einheit))
+      s.append(svg("rect", { x: Math.min(x0, x1), y: oben, width: Math.max(2, Math.abs(x1 - x0)), height: 6, rx: 2, fill: klassenFarbe(a.laengsschnitt_einheit, klassen) }));
+    if (a.band_lo !== null && a.band_hi !== null)
+      s.append(svg("rect", { x: Math.min(x0, x1), y: y(a.band_hi), width: Math.max(2, Math.abs(x1 - x0)), height: Math.max(1, y(a.band_lo) - y(a.band_hi)),
+        fill: band, "fill-opacity": 0.1 }));
+    start = i;
+  }
+  for (const w of wechselpunkte) {
+    const i = zeilen.findIndex((r) => r.ring === w);
+    if (i < 0) continue;
+    s.append(svg("line", { x1: x(st[i]), x2: x(st[i]), y1: oben + 10, y2: H - unten, stroke: farbe("--link"), "stroke-width": 1, "stroke-dasharray": "3 3" }));
+  }
+  // Antwort als Linie, außerhalb als Marken nach Ursache
+  s.append(svg("path", { fill: "none", stroke: farbe("--leise"), "stroke-width": 1.2, "stroke-linejoin": "round",
+    d: zeilen.map((r, i) => `${i ? "L" : "M"}${x(st[i]).toFixed(1)},${y(r.band_wert).toFixed(1)}`).join(" ") }));
+  const flaeche = farbe("--flaeche");
+  zeilen.forEach((r, i) => { if (r.band_flag === "ja") ursacheMarke(s, r.abweichung, x(st[i]), y(r.band_wert), flaeche); });
+  const kreuz = svg("line", { klasse: "fadenkreuz", y1: oben, y2: H - unten, visibility: "hidden" });
+  s.append(kreuz);
+  const treffer = svg("rect", { klasse: "treffer", x: links, y: oben, width: W - rechts - links, height: H - unten - oben });
+  treffer.addEventListener("pointermove", (e) => {
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(s.getScreenCTM().inverse());
+    let best = 0, abst = Infinity;
+    st.forEach((v, i) => { const d = Math.abs(x(v) - p.x); if (d < abst) { abst = d; best = i; } });
+    const r = zeilen[best], u = URSACHEN[r.abweichung];
+    kreuz.setAttribute("x1", x(st[best])); kreuz.setAttribute("x2", x(st[best])); kreuz.setAttribute("visibility", "visible");
+    tipp(e, [el("b", { text: `Ring ${r.ring} · Station ${Number(st[best]).toLocaleString("de-DE")}` }),
+      ttZeile(zahl(r.band_wert), groesse), ttZeile(`${zahl(r.band_lo)}–${zahl(r.band_hi)}`, `Band ${r.laengsschnitt_einheit ?? ""}`),
+      ttZeile(r.band_flag === "ja" ? `außerhalb (${r.band_richtung})` : r.band_flag, "Band"),
+      u ? ttZeile(`${u.zeichen} ${u.text}`, "Ursache", farbe(u.farbe)) : null,
+      r.abweichung_grund ? el("div", { klasse: "leise", text: r.abweichung_grund }) : null,
+      r.band_normiert ? ttZeile(r.band_normiert, "normalisiert (F09)") : null]);
+  });
+  treffer.addEventListener("pointerleave", () => { kreuz.setAttribute("visibility", "hidden"); tippWeg(); });
+  s.append(treffer);
+  const da = new Set(zeilen.filter((r) => r.band_flag === "ja").map((r) => r.abweichung));
+  return el("div", {}, s, el("div", { klasse: "legende" },
+    el("span", {}, el("i", { klasse: "linie", stil: `--farbe:${farbe("--leise")}` }), `Antwort je Ring (${groesse})`),
+    el("span", {}, el("i", { stil: `--farbe:${band};opacity:.25` }), "Band der Klasse des Längsschnitts"),
+    wechselpunkte.length ? el("span", {}, el("i", { klasse: "linie", stil: `--farbe:${farbe("--link")}` }), "Wechselpunkt (PELT)") : null,
+    Object.entries(URSACHEN).filter(([k]) => da.has(k)).map(([k, u]) =>
+      el("span", {}, el("b", { stil: `color:${farbe(u.farbe)}`, text: u.zeichen }), ` ${u.text}`))));
+}
+
+/* Werte mit Intervall je Zeile (Wald), frei skaliert; Haarlinie an einer Referenz (Hürde, Null). */
+function intervallDiagramm(container, zeilen, { min = 0, max = 1, referenz = null, referenzText = "", nachkomma = 2, besser = "" } = {}) {
+  const W = Math.min(breiteVon(container), 900), links = Math.min(280, Math.max(160, W * 0.3)), rechts = 130, zeile = 28;
+  const H = 30 + zeilen.length * zeile + 24;
+  const x = skala(min, max, links, W - rechts);
+  const s = svg("svg", { klasse: "diagramm", viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img", "aria-label": "Werte mit Intervall" });
+  for (const t of ticks(min, max, 4)) {
+    s.append(svg("line", { klasse: "gitter", x1: x(t), x2: x(t), y1: 20, y2: H - 20 }));
+    s.append(svg("text", { x: x(t), y: H - 5, "text-anchor": "middle", klasse: "zahl", text: t.toFixed(nachkomma === 0 ? 0 : Math.min(2, nachkomma)) }));
+  }
+  if (referenz !== null) {
+    s.append(svg("line", { x1: x(referenz), x2: x(referenz), y1: 14, y2: H - 20, stroke: farbe("--warn"), "stroke-width": 1.5 }));
+    s.append(svg("text", { x: x(referenz), y: 11, "text-anchor": "middle", klasse: "stark", text: referenzText }));
+  }
+  const hell = farbe("--text"), leise = farbe("--leise"), gruen = farbe("--gruen"), flaeche = farbe("--flaeche");
+  zeilen.forEach((z, i) => {
+    const yy = 30 + i * zeile + zeile / 2;
+    const f = z.art === "gewaehlt" ? gruen : z.art === "baseline" ? leise : hell;
+    s.append(svg("text", { x: links - 12, y: yy + 4, "text-anchor": "end", klasse: z.art === "baseline" ? "" : "stark", text: (z.art === "gewaehlt" ? "★ " : "") + z.name }));
+    if (z.lo !== null && z.hi !== null && z.lo !== undefined)
+      s.append(svg("line", { x1: x(Math.max(min, z.lo)), x2: x(Math.min(max, z.hi)), y1: yy, y2: yy, stroke: f, "stroke-width": 2, "stroke-linecap": "round" }));
+    s.append(svg("circle", { cx: x(z.wert), cy: yy, r: 5.5, fill: z.art === "baseline" ? flaeche : f, stroke: z.art === "baseline" ? f : flaeche, "stroke-width": 2 }));
+    s.append(svg("text", { x: W - rechts + 16, y: yy + 4, klasse: "stark zahl",
+      text: z.lo === null || z.lo === undefined ? zahl(z.wert, nachkomma) : `${zahl(z.wert, nachkomma)} [${zahl(z.lo, nachkomma)}–${zahl(z.hi, nachkomma)}]` }));
+    const t = svg("rect", { klasse: "treffer", x: 0, y: yy - zeile / 2, width: W, height: zeile, tabindex: 0 });
+    trefferTipp(t, () => [el("b", { text: z.name }), ttZeile(z.lo === null || z.lo === undefined ? zahl(z.wert, nachkomma) : `${zahl(z.wert, nachkomma)} [${zahl(z.lo, nachkomma)}–${zahl(z.hi, nachkomma)}]`, z.titel || ""),
+      z.notiz ? el("div", { klasse: "leise", text: z.notiz }) : null]);
+    s.append(t);
+  });
+  return el("div", {}, s, besser ? el("p", { klasse: "leise klein", stil: "margin:2px 0 0", text: besser }) : null);
+}
+
+/* Waagrechte Balken ab null (auch negativ), optional ± Standardabweichung; eine Farbe, die Namen tragen die Bedeutung. */
+function balkenDiagramm(container, zeilen, { nachkomma = 3, titel = "" } = {}) {
+  const W = Math.min(breiteVon(container), 820), links = 190, rechts = 80, zeile = 30, H = zeilen.length * zeile + 30;
+  const alle = zeilen.flatMap((z) => [z.wert - (z.sd || 0), z.wert + (z.sd || 0), 0]);
+  const min = Math.min(...alle), max = Math.max(...alle) || 1;
+  const x = skala(min, max, links, W - rechts);
+  const s = svg("svg", { klasse: "diagramm", viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img", "aria-label": titel || "Balken" });
+  for (const t of ticks(min, max, 4)) {
+    s.append(svg("line", { klasse: t === 0 ? "achse" : "gitter", x1: x(t), x2: x(t), y1: 4, y2: H - 22 }));
+    s.append(svg("text", { x: x(t), y: H - 6, "text-anchor": "middle", klasse: "zahl", text: t.toFixed(2) }));
+  }
+  const f = farbe("--c1"), hell = farbe("--text");
+  zeilen.forEach((z, i) => {
+    const yy = 6 + i * zeile, h = 18, a = x(Math.min(0, z.wert)), b = x(Math.max(0, z.wert)), r = Math.min(4, (b - a) / 2);
+    s.append(svg("text", { x: links - 10, y: yy + h / 2 + 4, "text-anchor": "end", klasse: "stark", text: z.name }));
+    const rechtsRund = z.wert >= 0;
+    s.append(svg("path", { fill: f, d: rechtsRund
+      ? `M${a},${yy} H${b - r} Q${b},${yy} ${b},${yy + r} V${yy + h - r} Q${b},${yy + h} ${b - r},${yy + h} H${a} Z`
+      : `M${b},${yy} H${a + r} Q${a},${yy} ${a},${yy + r} V${yy + h - r} Q${a},${yy + h} ${a + r},${yy + h} H${b} Z` }));
+    if (z.sd) s.append(svg("line", { x1: x(z.wert - z.sd), x2: x(z.wert + z.sd), y1: yy + h / 2, y2: yy + h / 2, stroke: hell, "stroke-width": 1.5 }));
+    s.append(svg("text", { x: Math.max(a, b, z.sd ? x(z.wert + z.sd) : 0) + 6, y: yy + h / 2 + 4, klasse: "stark zahl", text: zahl(z.wert, nachkomma) }));
+    const t = svg("rect", { klasse: "treffer", x: 0, y: yy - 4, width: W, height: zeile, tabindex: 0 });
+    trefferTipp(t, () => [el("b", { text: z.name }), ttZeile(zahl(z.wert, nachkomma), titel), z.sd ? ttZeile(`± ${zahl(z.sd, nachkomma)}`, "Standardabweichung") : null]);
+    s.append(t);
+  });
+  return s;
+}
+
+/* Vorhergesagte Anteile je Ring als gestapelte Flächen (Summe 1), Reihenfolge und Farbe der Klassen fest. */
+function anteileDiagramm(container, ringe, einheiten, klassen) {
+  const W = breiteVon(container, 480), links = 46, rechts = 16, oben = 10, unten = 30, H = 220;
+  const st = ringe.map((r) => r.station_schneidrad ?? r.ring);
+  const x = skala(Math.min(...st), Math.max(...st), links, W - rechts), y = skala(0, 1, H - unten, oben);
+  const s = svg("svg", { klasse: "diagramm", viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img", "aria-label": "Vorhergesagte Anteile der Einheiten je Ring" });
+  for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+    s.append(svg("line", { klasse: t === 0 ? "achse" : "gitter", x1: links, x2: W - rechts, y1: y(t), y2: y(t) }));
+    s.append(svg("text", { x: links - 6, y: y(t) + 4, "text-anchor": "end", klasse: "zahl", text: `${Math.round(t * 100)} %` }));
+  }
+  let unterkante = ringe.map(() => 0);
+  for (const e of einheiten) {
+    const ober = ringe.map((r, i) => unterkante[i] + (r[`anteil[${e}]`] || 0));
+    const d = ober.map((v, i) => `${i ? "L" : "M"}${x(st[i]).toFixed(1)},${y(v).toFixed(1)}`).join(" ")
+      + " " + unterkante.map((v, i) => [i, v]).reverse().map(([i, v]) => `L${x(st[i]).toFixed(1)},${y(v).toFixed(1)}`).join(" ") + " Z";
+    s.append(svg("path", { d, fill: klassenFarbe(e, klassen), "fill-opacity": 0.85, stroke: farbe("--flaeche"), "stroke-width": 1 }));
+    unterkante = ober;
+  }
+  return el("div", {}, s, legende(einheiten.map((e) => ["", klassenFarbe(e, klassen), e])));
+}
