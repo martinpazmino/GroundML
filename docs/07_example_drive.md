@@ -18,6 +18,8 @@ writes for it in `beispiel/paket/` (from ground-tunnel, inherits ground-model; w
 Bohrungsfenster, the Schichtberichte and GroundModel's package). Nothing in it comes from a project (ML7); only the
 kind of data is modelled on a real drive.
 
+Its tables are the only data files the repository may hold: the house rule (ML7) accepts them only under `beispiel/` with the sha256 listed in the example's manifests.
+
 ## Opening it
 
 - The page loads it when the workspace has no package and runs it once, so a first start shows a computed example.
