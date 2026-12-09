@@ -374,12 +374,26 @@ function familie() {
   const f = $("familie");
   f.textContent = "";
   const i = zustand.info || {};
+  // Mit dem Beispielvortrieb oeffnet der Schalter dasselbe Beispiel in der anderen App (?beispiel=, docs/07)
+  const b = i.beispiel && zustand.paket === i.beispiel.kennung ? `/?beispiel=${encodeURIComponent(i.beispiel.kennung)}` : "";
+  const name = b ? `${i.beispiel.name} in ` : "";
   f.append(
-    el("a", { klasse: "familie-app", href: i.groundmodel || "http://localhost:8500", target: "_blank", rel: "noopener", title: "GroundModel: Baugrundmodell aus dem Gutachten" },
+    el("a", { klasse: "familie-app", href: (i.groundmodel || "http://localhost:8500") + b, target: "_blank", rel: "noopener", title: `${name}GroundModel: Baugrundmodell aus dem Gutachten` },
       "⛰ ", el("span", { klasse: "familie-name", text: "GroundModel" }), " ↗"),
-    el("a", { klasse: "familie-app", href: i.groundtunnel || "http://localhost:8600", target: "_blank", rel: "noopener", title: "GroundTunnel: Vortrieb je Ring und Station" },
+    el("a", { klasse: "familie-app", href: (i.groundtunnel || "http://localhost:8600") + b, target: "_blank", rel: "noopener", title: `${name}GroundTunnel: Vortrieb je Ring und Station` },
       "⛏ ", el("span", { klasse: "familie-name", text: "GroundTunnel" }), " ↗"),
     el("span", { klasse: "familie-app aktiv", title: "Baugrund aus Maschinendaten (diese App)" }, "◆ ", el("span", { klasse: "familie-name", text: "GroundML" })));
+}
+
+/* Beispielvortrieb der Ground Family (docs/07): mit ?beispiel= oder in einem leeren Arbeitsplatz geladen und einmal
+   gerechnet, damit er immer zu sehen ist. */
+async function beispielLaden({ rechnen = true } = {}) {
+  status("Beispielvortrieb wird geladen …", true);
+  const p = await api("/api/paket/beispiel", { method: "POST" });
+  await paketeLaden();
+  await paketWaehlen(p.id);
+  if (rechnen && !zustand.ergebnis) await ausfuehren();
+  else status("Beispielvortrieb geladen");
 }
 function oeffnen(id) {
   zustand.offen = id;
@@ -389,6 +403,7 @@ function oeffnen(id) {
   fensterZeigen();
 }
 function allesZeichnen() {
+  familie();
   laufLeiste();
   leinwandZeichnen();
   kastenZeichnen();
@@ -544,10 +559,19 @@ async function start() {
   $("quellcode").href = zustand.info.quellcode;
   familie();
   await paketeLaden();
-  const pkg = new URLSearchParams(location.search).get("pkg");
+  const suche = new URLSearchParams(location.search);
+  const pkg = suche.get("pkg");
   if (pkg) {
     allesZeichnen();
     await uebernehmen(pkg);
+  } else if (suche.get("beispiel") || !zustand.pakete.length) {
+    if (suche.get("beispiel")) history.replaceState(null, "", location.pathname);
+    try {
+      await beispielLaden();
+    } catch (err) {
+      status(`Beispiel nicht geladen: ${err.message}`);
+    }
+    return;
   } else {
     const gemerkt = ladenLokal("paket", null);
     const id = zustand.pakete.some((p) => p.id === gemerkt) ? gemerkt : (zustand.pakete[0] || {}).id || null;

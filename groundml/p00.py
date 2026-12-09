@@ -161,7 +161,7 @@ def ringtabelle(seed: int = 0) -> tuple[pd.DataFrame, list[str]]:
             "stuetzdruck_median": druck, "stuetzdruck_iqr": abs(rng.normal(0.05, 0.01)),
             "fpi_median": fpi, "fpi_iqr": abs(rng.normal(60, 15)), "tpi_median": tpi, "tpi_iqr": abs(rng.normal(15, 4)),
             "se_rot_median": se, "se_rot_iqr": abs(rng.normal(0.6, 0.15)),
-            **{f"ortsbrust_anteil[{k}]": 1.0 if k == erwartet else 0.0 for k in KLASSEN},
+            **{f"ortsbrust_anteil[{k}]": 100.0 if k == erwartet else 0.0 for k in KLASSEN},     # in % (Woerterbuch)
             "ortsbrust_einheit": erwartet, "geo_quelle": "prognose", "naechste_bohrung": name,
             "abstand_bohrung": round(abs(station_b - s), 2), "fenster_id": None,
         })
@@ -190,7 +190,7 @@ def bohrungsfenster(ringe: pd.DataFrame) -> pd.DataFrame:
             z = {"fenster_id": f"{name}±{w:g}", "bohrung_id": name, "station": s, "station_unsicher": None,
                  "versatz": versatz, "halbbreite": w, "ringe": ", ".join(str(r) for r in drin["ring"]),
                  "ringe_gueltig": len(gueltig), "ausschluss": "; ".join(gruende), "versatz_bekannt": "ja",
-                 **{f"ortsbrust_anteil[{k}]": v for k, v in anteile(s).items()},
+                 **{f"ortsbrust_anteil[{k}]": 100.0 * v for k, v in anteile(s).items()},
                  "ortsbrust_einheit": wahrer_boden(s), "laengsschnitt_einheit": _einheit(s, progn)}
             for c in kennzahlen:
                 z[c] = float(np.median(gueltig[c])) if len(gueltig) else np.nan

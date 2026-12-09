@@ -2,7 +2,7 @@
 2019a: Anteile der Bodenarten statt einer Klasse).
 
 Ziel je Referenzfenster: der beobachtete Anteil jeder Einheit an der Ortsbrust (`ortsbrust_anteil[<Einheit>]`,
-flaechengewichtet an der Bohrung, F06). Ein Modell fuer alle Anteile zugleich (Mehrfachausgabe), Vorhersagen auf [0, 1]
+flaechengewichtet an der Bohrung, F06; im Paket in %, wie das Woerterbuch sagt, hier als Bruchteil gerechnet). Ein Modell fuer alle Anteile zugleich (Mehrfachausgabe), Vorhersagen auf [0, 1]
 begrenzt und auf Summe 1 gebracht:
 - **Ridge** (L2) auf standardisierten Merkmalen, das einfachere Modell;
 - **Random Forest** (Regression, 300 Baeume).
@@ -25,6 +25,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 from . import tabellen as tb
+from .woerterbuch import Woerterbuch, standard
 
 ANTEIL = re.compile(r"^ortsbrust_anteil\[(.+)\]$")
 DOMINANZ = 0.75
@@ -35,6 +36,27 @@ LAENGS = "Baseline: Längsschnitt ohne diese Bohrung"
 
 def anteil_spalten(df: pd.DataFrame) -> dict[str, str]:
     return {m.group(1): c for c in df.columns if (m := ANTEIL.match(c))}
+
+
+def _faktor(w: Woerterbuch | None = None) -> float:
+    """Anteile in Bruchteilen: die Einheit steht im Woerterbuch (ortsbrust_anteil in %), nie geraten."""
+    g, _, _ = (w or standard()).spalte("ortsbrust_anteil[x]")
+    einheit = (g.einheit if g is not None else None) or ""
+    if einheit == "%":
+        return 0.01
+    if einheit in ("", "-", "1"):
+        return 1.0
+    raise ValueError(f"Einheit von ortsbrust_anteil unbekannt: {einheit}")
+
+
+def _anteile(df: pd.DataFrame, spalten: list[str]) -> np.ndarray:
+    """Anteile als Bruchteile; eine leere Zelle neben anderen Anteilen ist 0 (GroundTunnel laesst Einheiten ohne Anteil
+    leer), eine Zeile ganz ohne Anteil bleibt unbekannt (NaN)."""
+    A = df[spalten].apply(pd.to_numeric, errors="coerce").to_numpy(dtype=float) * _faktor()
+    leer = ~np.isfinite(A).any(axis=1)
+    A = np.nan_to_num(A, nan=0.0)
+    A[leer] = np.nan
+    return A
 
 
 def _modell(name: str, seed: int):
@@ -72,7 +94,7 @@ def bewerten(fenster_ref: pd.DataFrame, merkmale: list[str], bohrungen_anteile: 
     if not spalten or len(fenster_ref) < 4:
         return None
     einheiten = sorted(spalten)
-    Y = fenster_ref[[spalten[e] for e in einheiten]].apply(pd.to_numeric, errors="coerce").fillna(0.0).to_numpy()
+    Y = _anteile(fenster_ref, [spalten[e] for e in einheiten])
     X = fenster_ref[merkmale].apply(pd.to_numeric, errors="coerce").to_numpy()
     gruppen = fenster_ref[tb.GRUPPE].astype(str).to_numpy()
     stationen = pd.to_numeric(fenster_ref["station"], errors="coerce").to_numpy()
@@ -93,7 +115,10 @@ def bewerten(fenster_ref: pd.DataFrame, merkmale: list[str], bohrungen_anteile: 
                 ok = False
                 break
             naechste = andere.iloc[int(np.argmin(np.abs(pd.to_numeric(andere["station"]).to_numpy() - s)))]
-            P[i] = [float(naechste.get(spalten[e], 0.0) or 0.0) for e in einheiten]
+            P[i] = _anteile(naechste.to_frame().T, [spalten[e] for e in einheiten])[0]
+            if not np.isfinite(P[i]).all():           # die naechste Bohrung hat keine Anteile: keine Baseline
+                ok = False
+                break
         if ok:
             vorh[LAENGS] = _normieren(P)
     zeilen = []
@@ -122,7 +147,7 @@ def je_ring(fenster_ref: pd.DataFrame, ringe: pd.DataFrame, merkmale: list[str],
     spalten = anteil_spalten(fenster_ref)
     einheiten = sorted(spalten)
     X = fenster_ref[merkmale].apply(pd.to_numeric, errors="coerce").to_numpy()
-    Y = fenster_ref[[spalten[e] for e in einheiten]].apply(pd.to_numeric, errors="coerce").fillna(0.0).to_numpy()
+    Y = _anteile(fenster_ref, [spalten[e] for e in einheiten])
     Xr = ringe[merkmale].apply(pd.to_numeric, errors="coerce").to_numpy()
     P = _normieren(_modell(modell, seed).fit(X, Y).predict(Xr))
     return pd.DataFrame(P, columns=[f"anteil[{e}]" for e in einheiten])
@@ -134,7 +159,7 @@ def mit_laengsschnitt(P: pd.DataFrame, ringe: pd.DataFrame, abstand: np.ndarray,
     einheiten = [c[len("anteil["):-1] for c in P.columns]
     if not all(e in spalten for e in einheiten):
         return []
-    L = ringe[[spalten[e] for e in einheiten]].apply(pd.to_numeric, errors="coerce").to_numpy()
+    L = _anteile(ringe, [spalten[e] for e in einheiten])
     d = np.abs(P.to_numpy() - L).mean(axis=1)
     a = np.asarray(abstand, dtype=float)
     out = []

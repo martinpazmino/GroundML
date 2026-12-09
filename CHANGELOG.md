@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.0 – 2026-12-09
+
+- **Beispielvortrieb, the main example of the Ground Family** ([docs/07](docs/07_example_drive.md), ML20): the package
+  GroundTunnel writes for the invented drive is kept in `beispiel/paket/` (900 rings, 16 Bohrungen from GroundModel,
+  Schichtberichte); a first start loads and runs it, *Beispielvortrieb laden* in Ground-Paket, `POST /api/paket/beispiel`,
+  `?beispiel=beispielvortrieb`; while it is in use the family switch opens the same example in GroundModel and
+  GroundTunnel.
+- **Composition in the dictionary's unit** (ML21): `ortsbrust_anteil` is in %; M6 read fractions. Empty shares next to
+  others count as 0. P00 writes percent.
+- Data Dictionary 0.4.1 (copy from GroundTunnel): the soil classes of GroundModel are aliases of `bodenklasse`.
+
 ## 0.4.0 – 2026-12-09
 
 - **M5 Expected band and deviation check** ([docs/02 §6](docs/02_method_from_the_vault.md), ML15, ML16): P10–P90 of

@@ -79,6 +79,8 @@ const WIDGETS = {
     steuerung.append(gruppe("Paket", liste,
       el("div", { klasse: "leiste", stil: "display:flex;gap:6px;flex-wrap:wrap" },
         el("button", { klasse: "knopf zweit klein", type: "button", text: "ZIP öffnen …", onclick: () => datei.click() }), datei,
+        el("button", { klasse: "knopf klein", type: "button", text: "Beispielvortrieb laden", title: "Das Hauptbeispiel der Ground Family: derselbe Vortrieb in GroundModel und GroundTunnel (erfunden)",
+          onclick: () => beispielLaden({ rechnen: false }) }),
         el("button", { klasse: "knopf zweit klein", type: "button", text: "P00 laden", title: "Synthetischer Vortrieb, keine Projektdaten",
           onclick: async () => { status("P00 wird erzeugt …", true); const p = await api("/api/paket/demo", { method: "POST" }); await paketeLaden(); await paketWaehlen(p.id); status("P00 geladen"); } }),
         zustand.paket ? el("button", { klasse: "knopf zweit klein", type: "button", text: "Entfernen",
@@ -91,8 +93,9 @@ const WIDGETS = {
     steuerung.append(gruppe("GroundModel", el("label", {}, cb, "Bohrungen, die GroundModel als ungeprüft führt, nicht als Referenz")));
 
     if (!zustand.paket) {
-      haupt.append(leer("Ein Paket von GroundTunnel öffnen: als ZIP, über »Weiter in GroundML« in GroundTunnel, oder P00 (synthetisch) laden.",
-        el("button", { klasse: "knopf", type: "button", text: "P00 laden", onclick: async () => { const p = await api("/api/paket/demo", { method: "POST" }); await paketeLaden(); await paketWaehlen(p.id); } })));
+      haupt.append(leer("Ein Paket von GroundTunnel öffnen: als ZIP, über »Weiter in GroundML« in GroundTunnel, oder den Beispielvortrieb der Ground Family laden.",
+        el("button", { klasse: "knopf", type: "button", text: "Beispielvortrieb laden", onclick: () => beispielLaden() }),
+        el("button", { klasse: "knopf zweit", type: "button", text: "P00 laden", onclick: async () => { const p = await api("/api/paket/demo", { method: "POST" }); await paketeLaden(); await paketWaehlen(p.id); } })));
       return;
     }
     if (zustand.ansichtFehler) { haupt.append(el("p", { klasse: "hinweis fehler", text: zustand.ansichtFehler })); return; }

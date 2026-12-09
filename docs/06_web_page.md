@@ -79,17 +79,20 @@ every file it lists and every inherited package it names (relative paths), and p
 `POST /api/paket/dateien`; the server never fetches (ML8). The package is stored under the hash of its files, checked,
 and selected; a band reports it with *▶ Ausführen*. Without GroundTunnel running, the same package opens as a ZIP.
 
+The **Beispielvortrieb** ([07](07_example_drive.md)) is loaded and run once when the workspace has no package, and by `?beispiel=beispielvortrieb`; while it is in use the family switch opens it in GroundModel and GroundTunnel.
+
 ## 5 Routes
 
 | Route | Use |
 |---|---|
 | `GET /gesund` | health, without password |
-| `GET /api/info` | version, dictionary, addresses of GroundModel and GroundTunnel (`GROUNDML_GROUNDMODEL`, `GROUNDML_GROUNDTUNNEL`), source code |
+| `GET /api/info` | version, dictionary, addresses of GroundModel and GroundTunnel (`GROUNDML_GROUNDMODEL`, `GROUNDML_GROUNDTUNNEL`), source code, the example drive |
 | `GET /api/workflow.ows` | the example workflow for Orange |
 | `GET /api/pakete` | packages in the workspace, newest first |
 | `POST /api/paket` | a package as ZIP (field `datei`) |
 | `POST /api/paket/dateien` | a package as single files (`dateien`, their paths in `pfade` as JSON, `quelle`): what the page fetched with `?pkg=` |
 | `POST /api/paket/demo` | the synthetic package P00 |
+| `POST /api/paket/beispiel` | the Beispielvortrieb ([07](07_example_drive.md)) from `beispiel/paket`; kept with its runs when it is already in the workspace |
 | `GET /api/paket/{id}` | what Ground-Paket and Merkmale show (`halbbreite`, `ohne_ungepruefte`) |
 | `DELETE /api/paket/{id}` | remove a package |
 | `POST /api/paket/{id}/lauf` | start a run (`halbbreite`, `merkmale`, `lerner`, `alpha`, `bootstrap`, `ohne_ungepruefte`); 422 for anything the core does not offer |

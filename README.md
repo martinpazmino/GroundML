@@ -58,9 +58,10 @@ pip install -r requirements.txt -c constraints.txt    # Python 3.13; with anothe
 python -m groundml server                             # opens http://127.0.0.1:8700 (--kein-browser: it does not)
 ```
 
-With the whole family on one machine: GroundModel `start.bat` (8500), GroundTunnel `python -m groundtunnel server`
+With the whole family on one machine: GroundModel `start.bat` (8500), GroundTunnel `python -m groundtunnel server --beispiel`
 (8600), GroundML `start.bat` (8700). In GroundTunnel *Auswertung* → *Weiter in GroundML* opens this page with the
-package; the header switch of every app links the other two.
+package; the header switch of every app links the other two. The **Beispielvortrieb** is the main example of the
+family ([docs/07](docs/07_example_drive.md)): open it in one app and the switch opens the same drive in the others.
 
 ## Quick start
 
@@ -68,7 +69,7 @@ package; the header switch of every app links the other two.
 python -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt -c constraints.txt    # Python 3.13; with another version, without -c
 pip install -e .                                      # registers the add-on in Orange
-python -m groundml server                             # the page: http://127.0.0.1:8700 (P00 with one click)
+python -m groundml server                             # the page: http://127.0.0.1:8700 (the Beispielvortrieb on first start)
 python -m groundml demo --ordner /tmp/p00             # synthetic drive P00: package → learn → package
 python -m groundml lernen <paket von GroundTunnel> --ziel <ordner>
 python -m Orange.canvas                               # category GroundML; Help → Example Workflows

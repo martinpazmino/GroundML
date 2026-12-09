@@ -16,7 +16,8 @@ GroundTunnel + GroundML; the method comes from the thesis vault (docs/02).
 - `docs/03_orange.md`: roles in Orange tables, the widgets, the example workflow, the command line.
 - `docs/04_packages_and_dictionary.md`: packages in and out, the pinned copy of `ground-dict` (ML10), GroundModel
   provenance (ML9).
-- `docs/05_decisions.md`: decisions ML1–ML19.
+- `docs/05_decisions.md`: decisions ML1–ML21.
+- `docs/07_example_drive.md`: the Beispielvortrieb, the main example of the Ground Family (`beispiel/paket/`, written by GroundTunnel's `werkzeuge/beispiel_kette.py`; never edit by hand).
 - `docs/06_web_page.md`: the page in the style of Orange (layout, widgets, runs, `?pkg=`, every route).
 
 ## Working rules
