@@ -71,3 +71,24 @@ def test_seite_laedt_das_beispiel(tmp_path):
     assert sum(1 for f in a["fenster"] if f["referenz"]) == 12
     json.dumps(a)
     assert np.isfinite(a["ringe"]["station_von"])
+
+
+def test_kaputte_kopie_wird_ersetzt_und_zeilenenden_werden_genannt(tmp_path, monkeypatch):
+    """Eine ungueltige Kopie im Arbeitsplatz (unter Windows von Git umgewandelte Zeilenenden) wird beim Laden ersetzt;
+    ist das Paket im Repository selbst so, nennt der Fehler die Ursache und den Ausweg."""
+    import shutil
+
+    from groundml import arbeitsplatz as apl
+    from groundml.arbeitsplatz import ArbeitsplatzFehler
+    ap = Arbeitsplatz(tmp_path / "arbeit")
+    ap.paket_beispiel()
+    kaputt = ap._paketordner(BEISPIEL) / "inhalt" / "bericht.json"
+    kaputt.write_bytes(kaputt.read_bytes().replace(b"\n", b"\r\n"))
+    assert not ap.paket(BEISPIEL).gueltig
+    assert ap.paket_beispiel()["gueltig"] and ap.paket(BEISPIEL).gueltig
+    kopie = tmp_path / "repo"
+    shutil.copytree(BEISPIEL_ORDNER, kopie)
+    (kopie / "bericht.json").write_bytes((kopie / "bericht.json").read_bytes().replace(b"\n", b"\r\n"))
+    monkeypatch.setattr(apl, "BEISPIEL_ORDNER", kopie)
+    with pytest.raises(ArbeitsplatzFehler, match="sha256 stimmt nicht.*core.autocrlf"):
+        Arbeitsplatz(tmp_path / "neu").paket_beispiel()

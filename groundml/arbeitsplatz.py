@@ -170,11 +170,28 @@ class Arbeitsplatz:
 
     def paket_beispiel(self) -> dict:
         """Der Beispielvortrieb der Ground Family (docs/07): das Paket, das GroundTunnel fuer ihn schreibt, abgelegt in
-        beispiel/paket (erfunden, ML7). Liegt es schon im Arbeitsplatz, bleibt es mit seinen Laeufen."""
-        if (self._paketordner(BEISPIEL) / "meta.json").is_file():
-            return self.paket_uebersicht(BEISPIEL)
-        if not (BEISPIEL_ORDNER / pk.MANIFEST).is_file():
+        beispiel/paket (erfunden, ML7). Liegt dasselbe gueltige Paket schon im Arbeitsplatz, bleibt es mit seinen
+        Laeufen; eine ungueltige oder aeltere Kopie wird ersetzt. Ist das Paket im Repository selbst ungueltig, sagt
+        der Fehler, warum (meist Zeilenenden, die Git unter Windows umgewandelt hat)."""
+        quelle = BEISPIEL_ORDNER / pk.MANIFEST
+        if not quelle.is_file():
             raise ArbeitsplatzFehler(f"Beispiel fehlt: {BEISPIEL_ORDNER} (GroundTunnel werkzeuge/beispiel_kette.py)")
+        im_repo = pk.lesen(BEISPIEL_ORDNER, self.w)
+        if not im_repo.gueltig:
+            crlf = any(b"\r\n" in f.read_bytes() for f in BEISPIEL_ORDNER.rglob("*.json"))
+            raise ArbeitsplatzFehler("Beispiel im Repository ungültig: " + "; ".join(im_repo.befunde)
+                                     + (" – die Zeilenenden der Dateien hat Git umgewandelt (core.autocrlf, Windows): "
+                                        "den Ordner beispiel löschen und 'git checkout -- beispiel' ausführen "
+                                        "(.gitattributes verhindert es danach)" if crlf else ""))
+        if (self._paketordner(BEISPIEL) / "meta.json").is_file():
+            try:
+                gleich = (self._manifest(BEISPIEL).read_bytes() == quelle.read_bytes()
+                          and self.paket(BEISPIEL).gueltig)
+            except (ArbeitsplatzFehler, FileNotFoundError, pk.PaketFehler) as e:
+                LOG.info("Beispiel im Arbeitsplatz wird ersetzt: %s", e)
+                gleich = False
+            if gleich:
+                return self.paket_uebersicht(BEISPIEL)
 
         def schreiben(inhalt: Path) -> None:
             shutil.copytree(BEISPIEL_ORDNER, inhalt, dirs_exist_ok=True)
