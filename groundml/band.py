@@ -39,6 +39,8 @@ MIN_RINGE, MIN_BOHRUNGEN = 5, 2                 # kleinstes Band einer Klasse
 SOLLWERTE = ("stuetzdruck_median", "schneidraddrehzahl_median")
 ANTWORT = "se_rot_median"                       # Standard: spezifische Energie (D5, H02)
 MASCHINE = {"wartung": "Wartung", "werkzeugwechsel": "Werkzeugwechsel"}
+EREIGNIS_BETRIEB = ("logistik", "betrieb", "sicherheit")      # Meldungen, nach denen der Wiederanlauf den Wert treibt
+EREIGNIS_SPALTEN = ("ring_von", "ring_bis", "ereignis_klasse", "ereignis_code", "dauer", "zeit_von")
 BETRIEB = {"stillstand": "Stillstand (Wiederanlauf)"}
 BERICHT_SPALTEN = ("ring_von", "ring_bis", "taetigkeit", "dauer", "datum", "zeit_von", "zeit_bis",
                    "werkzeugwechsel_anzahl")
@@ -168,6 +170,45 @@ def normalisieren(ref: pd.DataFrame, ringe: pd.DataFrame, groesse: str, klassen_
             "residuum": res_ring, "innen": innen, "beitrag": beitrag}
 
 
+def sollwert_spalten(df: pd.DataFrame, w=None) -> list[str]:
+    """Kovariaten des normierten Bands (F09, H06): SOLLWERTE und jede weitere Ringspalte `<id>_median` einer Groesse mit
+    der Rolle sollwert (Istwerte der Steuergroessen und die Vorgaben `*_soll`), soweit in der Tabelle."""
+    from .woerterbuch import standard
+    w = w or standard()
+    out = [s for s in SOLLWERTE if s in df.columns]
+    for c in df.columns:
+        g, zusatz, _ = w.spalte(c)
+        if c not in out and g is not None and g.rolle == "sollwert" and zusatz == "median" \
+                and pd.api.types.is_numeric_dtype(df[c]):
+            out.append(c)
+    return out
+
+
+def ereignisse(df: pd.DataFrame | None) -> pd.DataFrame | None:
+    """Ereignisse der Maschine aus dem Paket (GT34 von GroundTunnel): Ring, Klasse, Code; nie Text."""
+    if df is None or df.empty or not {"ring_von", "ereignis_klasse"} <= set(df.columns):
+        return None
+    d = df[[c for c in EREIGNIS_SPALTEN if c in df.columns]].copy()
+    d["ring_von"] = pd.to_numeric(d["ring_von"], errors="coerce")
+    d["ring_bis"] = pd.to_numeric(d.get("ring_bis", d["ring_von"]), errors="coerce").fillna(d["ring_von"])
+    d["ereignis_klasse"] = d["ereignis_klasse"].astype(str).str.strip().str.lower()
+    return d.dropna(subset=["ring_von"])
+
+
+def _ereignis_beleg(ev, a: int, b: int, klassen: tuple[str, ...]) -> str | None:
+    if ev is None:
+        return None
+    z = ev[(ev["ring_bis"] >= a) & (ev["ring_von"] <= b) & ev["ereignis_klasse"].isin(klassen)]
+    if not len(z):
+        return None
+    e = z.iloc[0]
+    code = f" {e['ereignis_code']}" if "ereignis_code" in z and pd.notna(e.get("ereignis_code")) else ""
+    r0, r1 = int(e["ring_von"]), int(e["ring_bis"])
+    mehr = f" und {len(z) - 1} weitere" if len(z) > 1 else ""
+    return (f"Meldung{code} ({e['ereignis_klasse']}) an Ring {r0}" + (f"–{r1}" if r1 != r0 else "") + mehr
+            + " (±2 Ringe)")
+
+
 def stufen(ringe: pd.DataFrame, sollwerte=SOLLWERTE, sigma: float = STUFE_SIGMA) -> list[dict]:
     """Stufen in einem Sollwert von Ring zu Ring (|Δ| > sigma robuste σ der Differenzen): Belege fuer den Betrieb."""
     out = []
@@ -227,8 +268,10 @@ def markov(flag: np.ndarray) -> dict:
 
 
 def _beleg(von: int, bis: int, berichte_df, stufen_liste, anlauf: set[int], erklaert_soll: dict[int, float],
-           grenzen: tuple[int, int]) -> tuple[str | None, str]:
-    """Erster Beleg in der Pruefreihenfolge im Fenster ±2 Ringe um den Lauf: (klasse, begruendung)."""
+           grenzen: tuple[int, int], ereignisse_df=None) -> tuple[str | None, str]:
+    """Erster Beleg in der Pruefreihenfolge im Fenster ±2 Ringe um den Lauf: (klasse, begruendung). Reihenfolge:
+    Maschine (Schichtberichte, dann Meldungen der Klasse maschine), Anlaufphase, Stufe eines Sollwerts, Betrieb
+    (Schichtberichte, dann Meldungen der Klassen logistik, betrieb, sicherheit)."""
     a, b = max(von - FENSTER_RINGE, grenzen[0]), min(bis + FENSTER_RINGE, grenzen[1])
     if berichte_df is not None:
         treffer = berichte_df[(berichte_df["ring_bis"] >= a) & (berichte_df["ring_von"] <= b)]
@@ -237,6 +280,9 @@ def _beleg(von: int, bis: int, berichte_df, stufen_liste, anlauf: set[int], erkl
             if len(z):
                 r0, r1 = int(z["ring_von"].iloc[0]), int(z["ring_bis"].iloc[0])
                 return "maschine", f"{text} an Ring {r0}" + (f"–{r1}" if r1 != r0 else "") + " (±2 Ringe)"
+    text = _ereignis_beleg(ereignisse_df, a, b, ("maschine",))
+    if text:
+        return "maschine", text
     lauf = set(range(von, bis + 1))
     if lauf & anlauf:
         return "betrieb", "Anlaufphase des Vortriebs (H08)"
@@ -256,6 +302,9 @@ def _beleg(von: int, bis: int, berichte_df, stufen_liste, anlauf: set[int], erkl
             z = treffer[treffer["taetigkeit"] == t]
             if len(z):
                 return "betrieb", f"{text} an Ring {int(z['ring_von'].iloc[0])} (±2 Ringe)"
+    text = _ereignis_beleg(ereignisse_df, a, b, EREIGNIS_BETRIEB)
+    if text:
+        return "betrieb", text
     return None, ""
 
 
@@ -269,7 +318,8 @@ def _abgedeckt(von: int, bis: int, berichte_df, grenzen: tuple[int, int]) -> tup
 
 
 def pruefen(ringe: pd.DataFrame, band: dict, groesse: str, klasse_ring: pd.Series, *, berichte_df=None,
-            k: int = K, sollwert_beitrag: np.ndarray | None = None) -> dict:
+            k: int = K, sollwert_beitrag: np.ndarray | None = None, ereignisse_df=None,
+            sollwerte=SOLLWERTE) -> dict:
     """Jeden Ring gegen das (konforme) Band der Klasse des Laengsschnitts pruefen, Laeufe bilden und jeden Lauf nach
     der Pruefreihenfolge einordnen. Gibt Spalten je Ring und die Zusammenfassung (H10) zurueck."""
     r = ringe.reset_index(drop=True)
@@ -282,7 +332,7 @@ def pruefen(ringe: pd.DataFrame, band: dict, groesse: str, klasse_ring: pd.Serie
     aussen = hat_band & ((y < lo) | (y > hi))
     richtung = np.where(~aussen, "", np.where(y > hi, "über", "unter"))
     anlauf = set(nummern[r["anlaufphase"].astype(str).to_numpy() == "ja"]) if "anlaufphase" in r.columns else set()
-    st = stufen(r)
+    st = stufen(r, sollwerte)
     grenzen = (int(nummern.min()), int(nummern.max())) if len(nummern) else (0, 0)
     # deckt der Beitrag der Sollwerte die Ueberschreitung (Richtung und mindestens die Haelfte)?
     ueber = np.where(y > hi, y - hi, np.where(y < lo, y - lo, 0.0))
@@ -297,7 +347,7 @@ def pruefen(ringe: pd.DataFrame, band: dict, groesse: str, klasse_ring: pd.Serie
     lauf_liste = []
     index = {n: i for i, n in enumerate(nummern)}
     for j, (von, bis) in enumerate(laeufe(nummern, aussen)):
-        c, text = _beleg(von, bis, berichte_df, st, anlauf, erklaert_soll, grenzen)
+        c, text = _beleg(von, bis, berichte_df, st, anlauf, erklaert_soll, grenzen, ereignisse_df)
         abgedeckt, fehlt = _abgedeckt(von, bis, berichte_df, grenzen)
         if c is None:
             if not abgedeckt:

@@ -7,7 +7,8 @@ Zwei Tabellen, dieselben Merkmale:
 - **Ringe** (Thema ``ringtabelle``, der unsichere Teil): eine Zeile je Ring, ohne Klasse; die Einheit des
   Laengsschnitts und der Abstand zur naechsten Bohrung bleiben Meta (fuer den Vergleich, H12).
 
-Regeln (aus dem Vault, docs/02): Merkmal ist nur eine Zahl mit der Rolle ``antwort`` oder ``sollwert``; ein Schluessel
+Regeln (aus dem Vault, docs/02): Merkmal ist nur eine Zahl mit der Rolle ``antwort`` oder ``sollwert``, nie ein Sollwert
+im engeren Sinn (``soll_ist = soll``, die Vorgabe des Fahrers; sie ist Kovariate im normierten Band, H06); ein Schluessel
 (Ring, Station, Zeit) nie, sonst lernt das Modell die Lage statt des Bodens. Klasse ist nur ein ``label``, das im Thema
 eine ``beobachtung`` ist; ein Label aus Prognose oder Interpretation waere zirkulaer. Was nicht im Woerterbuch steht,
 wird Meta, nie still zum Merkmal.
@@ -53,7 +54,7 @@ def rollen(df: pd.DataFrame, thema: str, w: Woerterbuch | None = None, *, klasse
     zulaessig = []
     for c in df.columns:
         g, _, _ = w.spalte(c)
-        if (g is not None and thema in g.themen and g.rolle in MERKMAL_ROLLEN
+        if (g is not None and thema in g.themen and g.rolle in MERKMAL_ROLLEN and g.soll_ist != "soll"
                 and pd.api.types.is_numeric_dtype(df[c])):
             zulaessig.append(c)
     if merkmale is None:
@@ -69,6 +70,8 @@ def rollen(df: pd.DataFrame, thema: str, w: Woerterbuch | None = None, *, klasse
                 g, _, _ = w.spalte(c)
                 grund = ("nicht im Wörterbuch" if g is None else
                          f"Größe {g.id} gehört nicht zum Thema {thema}" if thema not in g.themen else
+                         f"Sollwert {g.id} (Vorgabe des Fahrers, nicht der Boden): nur Kovariate im normierten Band "
+                         "(H06), nie Merkmal" if g.soll_ist == "soll" else
                          f"Rolle {g.rolle} (nur antwort oder sollwert sind Merkmale"
                          + ("; ein Schlüssel lässt das Modell die Lage statt des Bodens lernen" if g.rolle == "schluessel"
                             else "") + ")")
@@ -115,6 +118,8 @@ def spalten_rollen(df: pd.DataFrame, thema: str, w: Woerterbuch | None = None, *
             grund = "Schlüssel: das Modell lernte die Lage statt des Bodens"
         elif g.rolle not in MERKMAL_ROLLEN:
             grund = f"Rolle {g.rolle}"
+        elif g.soll_ist == "soll":
+            grund = "Sollwert (Vorgabe des Fahrers): Kovariate im normierten Band, nie Merkmal (H06)"
         elif not zahl:
             grund = "keine Zahl"
         else:
