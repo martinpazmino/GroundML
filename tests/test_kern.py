@@ -22,7 +22,7 @@ from tests.groundtunnel import groundtunnel_ordner
 # --- Woerterbuch ---------------------------------------------------------------------------------------------------
 def test_woerterbuch_version_und_spalten():
     w = standard()
-    assert w.kennung == "ground-dict@0.5"
+    assert w.kennung == "ground-dict@0.6"
     g, zusatz, inst = w.spalte("tpi_median")
     assert (g.id, zusatz, inst, g.rolle) == ("tpi", "median", None, "antwort")
     assert w.spalte("se_rot_iqr")[0].id == "se_rot" and w.spalte("se_rot_iqr")[1] == "iqr"
@@ -37,8 +37,8 @@ def test_woerterbuch_version_und_spalten():
 
 def test_woerterbuch_versionen_passen():
     w = standard()
-    assert w.passt("ground-dict@0.5") and w.passt("ground-dict@0.5.0")
-    assert not w.passt("ground-dict@0.4") and not w.passt("ground-dict@0.6") and not w.passt("x")
+    assert w.passt("ground-dict@0.6") and w.passt("ground-dict@0.6.0")
+    assert not w.passt("ground-dict@0.5") and not w.passt("ground-dict@0.7") and not w.passt("x")
     eins = Woerterbuch({**w.daten, "version": "1.2.0"})
     assert eins.passt("ground-dict@1.1") and eins.passt("ground-dict@1.2") and not eins.passt("ground-dict@1.3")
 
