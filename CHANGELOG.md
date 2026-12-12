@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0 – unreleased
+
+- **Set-points never as features, machine events as evidence** (ML22, [docs/02 §2, §6](docs/02_method_from_the_vault.md)):
+  Größen with `soll_ist = soll` are refused as features and used as covariates of the normalised band; events from
+  the package (`tabellen/ereignisse.parquet`, GroundTunnel GT34) explain runs as machine or operation.
+- Data Dictionary 0.6.0 (copy from GroundTunnel).
+
 ## 0.5.0 – 2026-12-09
 
 - **Beispielvortrieb, the main example of the Ground Family** ([docs/07](docs/07_example_drive.md), ML20): the package

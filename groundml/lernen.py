@@ -290,10 +290,13 @@ def _band(ringtab: pd.DataFrame, fenster: pd.DataFrame, ref, paket: pk.Paket, *,
     ringe_ref = bd.ringe_in_fenstern(ringtab, fenster, set(_gruppen(ref)), halbbreite)
     klasse_ring = ringtab[tb.KLASSE]
     baender = {m: bd.baender(ringe_ref, m) for m in dict.fromkeys([groesse, *merkmale]) if m in ringtab.columns}
-    norm = bd.normalisieren(ringe_ref, ringtab, groesse, klasse_ring)
+    soll = bd.sollwert_spalten(ringtab)
+    norm = bd.normalisieren(ringe_ref, ringtab, groesse, klasse_ring, sollwerte=soll)
     berichte = bd.berichte(paket.tabelle("schichtberichte"))
+    ereignisse = bd.ereignisse(paket.tabelle("ereignisse"))
     erg = bd.pruefen(ringtab, baender[groesse], groesse, klasse_ring, berichte_df=berichte,
-                     sollwert_beitrag=None if norm is None else norm["beitrag"])
+                     sollwert_beitrag=None if norm is None else norm["beitrag"], ereignisse_df=ereignisse,
+                     sollwerte=soll)
     spalten = dict(erg["spalten"])
     if norm is not None:
         spalten["band_residuum"] = norm["residuum"]
