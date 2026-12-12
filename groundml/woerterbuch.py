@@ -21,7 +21,7 @@ QUELLE = {
     "repository": "martinpazmino/GroundTunnel",
     "dateien": {
         "ground-dict.json": ("dictionary/ground-dict.json",
-                             "b4d597be660632aecf81a54af8cab49a4034daa9eb45a7a3ba2dbbbba6de2c6b"),
+                             "0a4e96426a1a91037065023c7a6fcc47e6629a0371baf150ad6ed607735e4094"),
         "ground-package-0.1.schema.json": ("schemas/ground-package-0.1.schema.json",
                                            "8737dc31385b8c25cdf1394fb2e9cdedcb81a16f580f2ebc8ad124ff67f43c2b"),
     },
