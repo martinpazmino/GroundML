@@ -83,7 +83,7 @@ def test_bericht_m4_bis_m6(ergebnis):
 def test_kommandozeile(p00, tmp_path, capsys):
     assert main(["paket-pruefen", str(p00[0].parent)]) == 0
     assert "ground-tunnel ← ground-model" in capsys.readouterr().out
-    assert main(["woerterbuch"]) == 0 and "ground-dict@0.4" in capsys.readouterr().out
+    assert main(["woerterbuch"]) == 0 and "ground-dict@0.5" in capsys.readouterr().out
     assert main(["demo", "--ordner", str(tmp_path)]) == 0
     aus = capsys.readouterr().out
     assert "★" in aus and "H09" in aus and (tmp_path / "groundml" / "ground-package.json").is_file()
