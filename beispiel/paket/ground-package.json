@@ -3,9 +3,9 @@
   "project": "beispielvortrieb",
   "from": "ground-tunnel",
   "next": "ground-ml",
-  "dictionary": "ground-dict@0.5",
+  "dictionary": "ground-dict@0.6",
   "crs": "EPSG:25832",
-  "created": "2026-12-11T16:58:53Z",
+  "created": "2026-12-12T18:08:13Z",
   "files": [
     {
       "path": "tabellen/ringtabelle.parquet",
@@ -29,15 +29,22 @@
       "rows": 254
     },
     {
+      "path": "tabellen/ereignisse.parquet",
+      "type": "Ereignisse",
+      "thema": "ereignisse",
+      "sha256": "4184506d3eff50d691df538d14b2a31287fb207f4b37bf707dde280d93b9fd0b",
+      "rows": 7
+    },
+    {
       "path": "bericht.json",
       "type": "Bericht",
-      "sha256": "778fe89b1f434301ac8ab181af17c40dc55a827a218273a9cf53cd74cbf4bc7a"
+      "sha256": "3a99b139837cd4c9fcf20aa362366cb748213787d27be42caff733ea99e0189d"
     }
   ],
   "inherits": [
     {
       "manifest": "geerbt/ground-model/ground-package.json",
-      "sha256": "05605bb221b9e3339df47074f0950abea9bdcc72baad311a51997903b12f0b3a",
+      "sha256": "0e490597c79f66cfa6299926213b8bd98c71057897e60e21edc982f09370508a",
       "from": "ground-model"
     }
   ]
