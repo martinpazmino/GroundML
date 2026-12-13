@@ -16,8 +16,10 @@ const KATEGORIEN = [
   { id: "ausgabe", name: "Ausgabe" },
 ];
 const KNOTEN = [
-  { id: "paket", name: "Ground-Paket", kat: "daten", icon: "paket", x: 110, y: 340,
+  { id: "paket", name: "Ground-Paket", kat: "daten", icon: "paket", x: 40, y: 340,
     zweck: "Paket von GroundTunnel lesen: Bohrungsfenster als Referenz, Ringe als unsicherer Teil, Schichtberichte" },
+  { id: "datenlage", name: "Datenlage", kat: "daten", icon: "datenlage", x: 180, y: 340,
+    zweck: "Der erste Schritt: welche Daten ankommen und welche Abläufe sie tragen, bevor etwas gelernt wird (ML23)" },
   { id: "tabelle", name: "Datentabelle", kat: "daten", icon: "tabelle", x: 1070, y: 360,
     zweck: "Vorhersage und Prüfung je Ring als Tabelle, sortierbar, als CSV" },
   { id: "merkmale", name: "Merkmale", kat: "auswahl", icon: "merkmale", x: 320, y: 200,
@@ -54,7 +56,7 @@ const KNOTEN = [
     zweck: "Paket von GroundML (Vorhersage, Prüfung, Bewertung, ganze Kette) für GroundTwin" },
 ];
 const VERBINDUNGEN = [
-  ["paket", "merkmale", "Referenz"], ["merkmale", "bewertung", "Referenz"], ["merkmale", "kennwerte", "Referenz"],
+  ["paket", "datenlage", "Daten"], ["datenlage", "merkmale", "Referenz"], ["merkmale", "bewertung", "Referenz"], ["merkmale", "kennwerte", "Referenz"],
   ["merkmale", "zusammensetzung", "Referenz"], ["lda", "bewertung", "Lerner"], ["lr", "bewertung", "Lerner"],
   ["rf", "bewertung", "Lerner"], ["bewertung", "konfusion", "Ergebnisse"], ["bewertung", "h09", "Ergebnisse"],
   ["bewertung", "robustheit", "Ergebnisse"], ["bewertung", "vorhersage", "Modell"], ["paket", "vorhersage", "Ringe"],
@@ -62,7 +64,7 @@ const VERBINDUNGEN = [
   ["vorhersage", "twin", "Paket"], ["paket", "band", "Ringe"], ["band", "abweichung", "Band"],
   ["abweichung", "twin", "Prüfung"], ["zusammensetzung", "twin", "Anteile"],
 ];
-const SCHRITT_KNOTEN = { paket: ["paket"], datenlage: ["paket"], referenz: ["merkmale"], kennwerte: ["kennwerte"],
+const SCHRITT_KNOTEN = { paket: ["paket"], datenlage: ["datenlage"], referenz: ["merkmale"], kennwerte: ["kennwerte"],
   bewertung: ["lda", "lr", "rf", "bewertung", "konfusion"], robustheit: ["robustheit"],
   vorhersage: ["vorhersage", "ringe", "abstand", "tabelle"], band: ["band", "abweichung"], stillstaende: ["abweichung"],
   zusammensetzung: ["zusammensetzung"], h09: ["h09"], ausgabe: ["twin"] };
@@ -73,6 +75,7 @@ const SCHRITT_TEXT = { paket: "Paket lesen", datenlage: "Datenlage und empfohlen
   h09: "Zufall gegen Bohrung (H09)", ausgabe: "Paket schreiben" };
 const SYMBOLE = {
   paket: "M4 8l8-4 8 4v8l-8 4-8-4z M4 8l8 4 8-4 M12 12v8",
+  datenlage: "M10 4a6 6 0 1 0 0.1 0 M14.5 14.5L20 20 M7 10l2 2 4-4",
   merkmale: "M4 6h2 M9 6h11 M4 12h2 M9 12h11 M4 18h2 M9 18h11",
   lr: "M3 19h18 M3 19V5 M5 17c5 0 5-10 10-10h5",
   rf: "M7 3l-4 8h8z M7 11v7 M17 6l-4 8h8z M17 14v5",
@@ -183,6 +186,11 @@ function sichtbar(k) { return !k.lerner || zustand.einstellungen.lerner.includes
 function knotenZustand(id) {
   if (!zustand.paket) return id === "paket" ? "" : "leer";
   if (id === "paket") return zustand.ansichtFehler ? "fehler" : zustand.ansicht && zustand.ansicht.hinweise.length ? "warn" : "ok";
+  if (id === "datenlage") {
+    const d = zustand.ansicht && zustand.ansicht.datenlage;
+    if (!d) return zustand.ansichtFehler ? "fehler" : "leer";
+    return !d.empfehlung.lernen_moeglich ? "fehler" : d.empfehlung.ablaeufe.some((x) => x.status !== "moeglich") ? "warn" : "ok";
+  }
   if (["merkmale", "lda", "lr", "rf"].includes(id)) return zustand.ansicht ? "ok" : "leer";
   const lauf = zustand.lauf;
   if (lauf && (lauf.zustand === "laeuft" || lauf.zustand === "wartet")) {
@@ -207,6 +215,12 @@ function knotenUnter(id) {
   const b = e && e.bericht;
   switch (id) {
     case "paket": return a ? `${a.fenster.filter((f) => f.referenz).length} Fenster · ${a.ringe.anzahl} Ringe` : zustand.paket ? "…" : "kein Paket";
+    case "datenlage": {
+      const d = a && a.datenlage;
+      if (!d) return "";
+      const n = d.empfehlung.ablaeufe.filter((x) => x.status === "moeglich").length;
+      return `${n}/${d.empfehlung.ablaeufe.length} Abläufe möglich`;
+    }
     case "merkmale": return a ? `${(zustand.einstellungen.merkmale || a.spalten.filter((s) => s.standard).map((s) => s.spalte)).length} Merkmale` : "";
     case "bewertung": {
       if (!b) return "";
@@ -321,7 +335,7 @@ function ziehbar(g, k) {
     if (!start) return;
     const bewegt = start.bewegt;
     start = null;
-    if (bewegt) speichernLokal("positionen.v3", zustand.positionen);
+    if (bewegt) speichernLokal("positionen.v4", zustand.positionen);
     else oeffnen(k.id);
   });
 }
@@ -392,7 +406,7 @@ async function beispielLaden({ rechnen = true } = {}) {
   status("Beispielvortrieb wird geladen …", true);
   const p = await api("/api/paket/beispiel", { method: "POST" });
   await paketeLaden();
-  await paketWaehlen(p.id);
+  await paketWaehlen(p.id, { datenlageZeigen: true });
   if (rechnen && !zustand.ergebnis) await ausfuehren();
   else status("Beispielvortrieb geladen");
 }
@@ -413,9 +427,10 @@ function allesZeichnen() {
 
 // ---- Pakete, Einstellungen, Läufe -----------------------------------------------------------------------------------
 async function paketeLaden() { zustand.pakete = await api("/api/pakete"); }
-async function paketWaehlen(id) {
+async function paketWaehlen(id, { datenlageZeigen = false } = {}) {
   zustand.paket = id;
   speichernLokal("paket", id);
+  if (id && datenlageZeigen) { zustand.offen = "datenlage"; speichernLokal("offen", "datenlage"); }   // erster Schritt (ML25)
   zustand.ansicht = null; zustand.ansichtFehler = null; zustand.ergebnis = null; zustand.lauf = null; zustand.veraltet = true;
   allesZeichnen();
   if (!id) return;
@@ -533,7 +548,7 @@ async function uebernehmen(url) {
       el("button", { klasse: "knopf zweit klein", type: "button", text: "Schließen", onclick: () => { band.hidden = true; } }));
     history.replaceState(null, "", location.pathname + location.hash);
     await paketeLaden();
-    await paketWaehlen(p.id);
+    await paketWaehlen(p.id, { datenlageZeigen: true });
   } catch (err) {
     band.className = "band fehler";
     band.textContent = `Paket nicht übernommen: ${err.message}. GroundTunnel erreichbar? Sonst das ZIP im Widget Ground-Paket öffnen.`;
@@ -542,13 +557,13 @@ async function uebernehmen(url) {
 
 // ---- Start ----------------------------------------------------------------------------------------------------------
 async function start() {
-  zustand.positionen = ladenLokal("positionen.v3", {});
+  zustand.positionen = ladenLokal("positionen.v4", {});
   zustand.auto = ladenLokal("auto", false);
   zustand.offen = ladenLokal("offen", "paket");
   if (!KNOTEN.some((k) => k.id === zustand.offen)) zustand.offen = "paket";
   zustand.einstellungen = { ...zustand.einstellungen, ...ladenLokal("einstellungen", {}) };
   $("filter").addEventListener("input", kastenZeichnen);
-  $("positionen").addEventListener("click", (e) => { e.preventDefault(); zustand.positionen = {}; speichernLokal("positionen.v3", {}); leinwandZeichnen(); });
+  $("positionen").addEventListener("click", (e) => { e.preventDefault(); zustand.positionen = {}; speichernLokal("positionen.v4", {}); leinwandZeichnen(); });
   try {
     zustand.info = await api("/api/info");
   } catch (err) {
@@ -580,6 +595,6 @@ async function start() {
   }
   const laufend = zustand.paket ? (await api(`/api/paket/${zustand.paket}/laeufe`)).find((l) => ["laeuft", "wartet"].includes(l.zustand)) : null;
   if (laufend) beobachten(laufend.id);
-  else status(zustand.paket ? (zustand.veraltet ? "Bereit · noch nicht gerechnet: ▶ Ausführen" : "Bereit") : "Bereit · ein Paket öffnen oder P00 laden");
+  else status(zustand.paket ? (zustand.veraltet ? "Bereit · noch nicht gerechnet: ▶ Ausführen" : "Bereit") : "Bereit · ein Paket öffnen oder den Beispielvortrieb laden");
 }
 document.addEventListener("DOMContentLoaded", start);

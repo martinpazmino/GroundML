@@ -54,7 +54,11 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
             erwartet = "Basic " + base64.b64encode(f"{benutzer}:{passwort}".encode()).decode()
             if not hmac.compare_digest(kopf.encode(), erwartet.encode()):
                 return Response(status_code=401, headers={"WWW-Authenticate": 'Basic realm="GroundML"'})
-        return await call_next(request)
+        antwort = await call_next(request)
+        # Seite und Skripte jedes Mal pruefen (ETag): nach einem Update zeigt der Browser sonst die alte Seite
+        if request.url.path == "/" or request.url.path.startswith("/static/"):
+            antwort.headers.setdefault("Cache-Control", "no-cache")
+        return antwort
 
     def paket_oder_404(id: str):
         try:
@@ -113,10 +117,6 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
             return ap.paket_dateien(inhalt, quelle)
         except (ArbeitsplatzFehler, pk.PaketFehler) as e:
             raise _fehler(e, 422) from e
-
-    @app.post("/api/paket/demo")
-    def paket_demo() -> dict:
-        return ap.paket_demo()
 
     @app.post("/api/paket/beispiel")
     def paket_beispiel() -> dict:

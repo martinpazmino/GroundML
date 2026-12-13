@@ -40,10 +40,24 @@ LOG = logging.getLogger(__name__)
 ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 BEISPIEL = "beispielvortrieb"                      # Hauptbeispiel der Ground Family, in allen drei Apps (docs/07)
 BEISPIEL_ORDNER = WURZEL / "beispiel" / "paket"
+BEISPIEL_NAME = "Beispielvortrieb (Ground Family, synthetisch)"
 LERNER = {"lda": "LDA (Schrumpfung)", "lr": "Logistische Regression (L2)", "rf": "Random Forest"}
 HALBBREITEN = (2.0, 5.0, 10.0)
 ALPHAS = (0.1, 0.2, 0.3)
 BOOTSTRAPS = (200, 500, 1000)
+
+
+def _projekt_im_zip(daten: bytes) -> str | None:
+    """Projekt aus dem obersten Manifest eines ZIP, ohne zu entpacken; None, wenn es keines gibt oder es kein JSON ist."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(daten)) as z:
+            namen = sorted((n for n in z.namelist() if n.rsplit("/", 1)[-1] == pk.MANIFEST), key=lambda n: (n.count("/"), n))
+            if not namen:
+                return None
+            m = json.loads(z.read(namen[0]))
+    except (zipfile.BadZipFile, KeyError, json.JSONDecodeError, UnicodeDecodeError):
+        return None
+    return m.get("project") if isinstance(m, dict) else None
 
 
 class ArbeitsplatzFehler(ValueError):
@@ -125,6 +139,9 @@ class Arbeitsplatz:
         except zipfile.BadZipFile as e:
             raise ArbeitsplatzFehler(f"kein gültiges ZIP: {e}") from e
         id = hashlib.sha256(daten).hexdigest()[:16]
+        name = Path(name).name
+        if _projekt_im_zip(daten) == BEISPIEL:          # ein Beispiel in der Familie (ML25): ersetzt die Kopie
+            id, name = BEISPIEL, BEISPIEL_NAME + " · von GroundTunnel"
 
         def schreiben(inhalt: Path) -> None:
             z = inhalt.parent / "paket.zip"
@@ -133,7 +150,7 @@ class Arbeitsplatz:
                 pk._entpacken(z, inhalt)
             finally:
                 z.unlink()
-        return self._ablegen(id, Path(name).name, "zip", schreiben)
+        return self._ablegen(id, name, "zip", schreiben)
 
     def paket_dateien(self, dateien: dict[str, bytes], quelle: str = "") -> dict:
         """Ein Paket als einzelne Dateien (die Seite hat sie mit ?pkg= geholt): Pfad relativ zum Manifest."""
@@ -159,6 +176,8 @@ class Arbeitsplatz:
         except (json.JSONDecodeError, UnicodeDecodeError) as e:
             raise ArbeitsplatzFehler(f"{pk.MANIFEST} ist kein JSON: {e}") from e
         name = f"{m.get('project', 'paket')} von {m.get('from', '?')}" if isinstance(m, dict) else "paket"
+        if isinstance(m, dict) and m.get("project") == BEISPIEL:   # ein Beispiel in der Familie (ML25)
+            id, name = BEISPIEL, BEISPIEL_NAME + " · von GroundTunnel"
         return self._ablegen(id, name, quelle, schreiben)
 
     def paket_demo(self, seed: int = 0) -> dict:
@@ -186,8 +205,11 @@ class Arbeitsplatz:
                                         "(.gitattributes verhindert es danach)" if crlf else ""))
         if (self._paketordner(BEISPIEL) / "meta.json").is_file():
             try:
-                gleich = (self._manifest(BEISPIEL).read_bytes() == quelle.read_bytes()
-                          and self.paket(BEISPIEL).gueltig)
+                meta = json.loads((self._paketordner(BEISPIEL) / "meta.json").read_text(encoding="utf-8"))
+                gueltig = self.paket(BEISPIEL).gueltig
+                # dieselbe Kopie wie im Repository, oder eine gueltige, die GroundTunnel weitergegeben hat (ML25)
+                gleich = gueltig and (meta.get("quelle") != "beispiel"
+                                      or self._manifest(BEISPIEL).read_bytes() == quelle.read_bytes())
             except (ArbeitsplatzFehler, FileNotFoundError, pk.PaketFehler) as e:
                 LOG.info("Beispiel im Arbeitsplatz wird ersetzt: %s", e)
                 gleich = False
@@ -196,7 +218,7 @@ class Arbeitsplatz:
 
         def schreiben(inhalt: Path) -> None:
             shutil.copytree(BEISPIEL_ORDNER, inhalt, dirs_exist_ok=True)
-        return self._ablegen(BEISPIEL, "Beispielvortrieb (Ground Family, synthetisch)", "beispiel", schreiben)
+        return self._ablegen(BEISPIEL, BEISPIEL_NAME, "beispiel", schreiben)
 
     def _manifest(self, id: str) -> Path:
         inhalt = self._paketordner(id) / "inhalt"

@@ -47,8 +47,8 @@ More in [docs/01 GroundML in the Ground Family](docs/01_groundml.md).
 ## See it locally
 
 **Windows:** double-click `start.bat` in the repository folder. The first start creates `.venv` and installs everything
-(Orange Data Mining included, a few minutes); then the page opens by itself at **http://localhost:8700**. Click
-*P00 laden* in the widget *Ground-Paket*, then **▶ Ausführen**.
+(Orange Data Mining included, a few minutes); then the page opens by itself at **http://localhost:8700** with the Beispielvortrieb, the one example of the Ground
+Family. The first widget, *Datenlage*, shows what arrived and what the data carry; then **▶ Ausführen**.
 
 **macOS / Linux:**
 

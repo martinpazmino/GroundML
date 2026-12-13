@@ -38,7 +38,8 @@ On Windows `start.bat` does the same with a double click (creates `.venv` on the
 
 | Widget | Controls | Main area |
 |---|---|---|
-| Ground-Paket | packages in the workspace, *ZIP öffnen …*, *P00 laden*, *Entfernen*; window ±2/±5/±10 m; leave out unreviewed Bohrungen | project, chain, dictionary, CRS, Themen; every Bohrungsfenster with station, offset, valid rings, observed unit, unit of the Längsschnitt, review state from GroundModel and **Referenz** or the reason of its exclusion |
+| Ground-Paket | packages in the workspace, *ZIP öffnen …*, *Beispielvortrieb laden*, *Entfernen*; window ±2/±5/±10 m; leave out unreviewed Bohrungen | project, chain, dictionary, CRS, Themen; every Bohrungsfenster with station, offset, valid rings, observed unit, unit of the Längsschnitt, review state from GroundModel and **Referenz** or the reason of its exclusion |
+| Datenlage (first step, ML23/ML25) | window ±2/±5/±10 m and the proposal of the data situation; what ✓/~/✗ mean | **1 · Was ankommt**: rings with machine data, valid Bohrungsfenster and classes per window width, allowed features, Themen with rows, soil per ring, position columns, exclusions, set values, face shares, evidence (shift logs, events by class), downtime and its coverage by shift logs and Advance Reports, support-pressure band. **2 · Was möglich ist**: every workflow of `analyse` as possible, limited or not possible with reasons and what is missing; *Weiter: Merkmale* only when learning is possible. Opened first whenever a package arrives |
 | Merkmale | *Standard (5 Kennzahlen)*, *Alle zulässigen* | like *Select Columns*: the allowed features (role antwort/sollwert, numeric, in the Thema) with their Größe and unit, and every other column with the reason it is never a feature (Schlüssel, Klasse, Rolle, not in the dictionary or the Thema) |
 | LDA, Logistische Regression, Random Forest | in the workflow or not | the fixed settings and why they are fixed (docs/02 §5) |
 | Ground-Bewertung | bootstrap 200/500/1000 | forest plot of balanced accuracy with 95 % intervals over Bohrungen and the hurdle; table with macro-F1, κ, Brier, hurdle, choice; hints |
@@ -76,10 +77,10 @@ feature) ends the run with its message, never with a crash. Each run keeps its s
 
 GroundTunnel's *Weiter in GroundML* opens `<GroundML>/?pkg=<URL of the manifest>`. The **page** fetches the manifest,
 every file it lists and every inherited package it names (relative paths), and posts them to
-`POST /api/paket/dateien`; the server never fetches (ML8). The package is stored under the hash of its files, checked,
-and selected; a band reports it with *▶ Ausführen*. Without GroundTunnel running, the same package opens as a ZIP.
+`POST /api/paket/dateien`; the server never fetches (ML8). The package is stored under the hash of its files (the Beispielvortrieb under its own id, see below), checked,
+and selected; a band reports it with *▶ Ausführen*, and the page opens **Datenlage** first (ML25). Without GroundTunnel running, the same package opens as a ZIP.
 
-The **Beispielvortrieb** ([07](07_example_drive.md)) is loaded and run once when the workspace has no package, and by `?beispiel=beispielvortrieb`; while it is in use the family switch opens it in GroundModel and GroundTunnel.
+The **Beispielvortrieb** ([07](07_example_drive.md)) is the one example of the family (ML25): it is loaded and run once when the workspace has no package, and by `?beispiel=beispielvortrieb`; while it is in use the family switch opens it in GroundModel and GroundTunnel. A package of the Beispielvortrieb that GroundTunnel hands over (`?pkg=` or ZIP) is the same example: it replaces the copy under the id `beispielvortrieb`, and *Beispielvortrieb laden* keeps it. P00 stays the synthetic data of the tests (`Arbeitsplatz.paket_demo`, `groundml demo`), not an example of the page.
 
 ## 5 Routes
 
@@ -91,7 +92,6 @@ The **Beispielvortrieb** ([07](07_example_drive.md)) is loaded and run once when
 | `GET /api/pakete` | packages in the workspace, newest first |
 | `POST /api/paket` | a package as ZIP (field `datei`) |
 | `POST /api/paket/dateien` | a package as single files (`dateien`, their paths in `pfade` as JSON, `quelle`): what the page fetched with `?pkg=` |
-| `POST /api/paket/demo` | the synthetic package P00 |
 | `POST /api/paket/beispiel` | the Beispielvortrieb ([07](07_example_drive.md)) from `beispiel/paket`; kept with its runs when it is already in the workspace |
 | `GET /api/paket/{id}` | what Ground-Paket and Merkmale show (`halbbreite`, `ohne_ungepruefte`) |
 | `DELETE /api/paket/{id}` | remove a package |
