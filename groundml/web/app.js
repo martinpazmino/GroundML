@@ -64,11 +64,12 @@ const VERBINDUNGEN = [
 ];
 const SCHRITT_KNOTEN = { paket: ["paket"], datenlage: ["paket"], referenz: ["merkmale"], kennwerte: ["kennwerte"],
   bewertung: ["lda", "lr", "rf", "bewertung", "konfusion"], robustheit: ["robustheit"],
-  vorhersage: ["vorhersage", "ringe", "abstand", "tabelle"], band: ["band", "abweichung"],
+  vorhersage: ["vorhersage", "ringe", "abstand", "tabelle"], band: ["band", "abweichung"], stillstaende: ["abweichung"],
   zusammensetzung: ["zusammensetzung"], h09: ["h09"], ausgabe: ["twin"] };
 const SCHRITT_TEXT = { paket: "Paket lesen", datenlage: "Datenlage und empfohlene Abläufe", referenz: "Referenz und Merkmale", kennwerte: "Kennzahlen je Klasse",
   bewertung: "Bewertung (leave-one-borehole-out)", robustheit: "Robustheit (NNDM, verschachtelt, Wichtigkeit)",
-  vorhersage: "Vorhersage je Ring", band: "Erwartungsband und Abweichungsprüfung", zusammensetzung: "Zusammensetzung",
+  vorhersage: "Vorhersage je Ring", band: "Erwartungsband und Abweichungsprüfung",
+  stillstaende: "Stillstände nahe den Übergängen (Z5)", zusammensetzung: "Zusammensetzung",
   h09: "Zufall gegen Bohrung (H09)", ausgabe: "Paket schreiben" };
 const SYMBOLE = {
   paket: "M4 8l8-4 8 4v8l-8 4-8-4z M4 8l8 4 8-4 M12 12v8",

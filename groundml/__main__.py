@@ -114,6 +114,10 @@ def _ausgabe(b: dict) -> None:
         h = b["zufall_gegen_bohrung"]
         print(f"  H09: zufällige Splits {h['zufaellig']['balanced_accuracy']:.2f} gegen Bohrung "
               f"{h['bohrung']['balanced_accuracy']:.2f} (geschönt um {h['schoenung']['balanced_accuracy']:+.2f})")
+    if b.get("stillstaende"):
+        from .stillstaende import text
+        for zeile in text(b["stillstaende"]):
+            print(f"  {zeile}")
     for h in b["hinweise"]:
         print(f"  ⚑ {h}")
     if b.get("paket"):

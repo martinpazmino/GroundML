@@ -30,7 +30,8 @@ MIN_BOHRUNGEN_KLASSE, MIN_BOHRUNGEN = 2, 3
 GUT_FENSTER = 10
 MIN_RINGE_PELT = 20
 MIN_EREIGNISSE_TEST = 10
-STILLSTAND = ("taetigkeit_dauer", "ereignis_dauer")
+STILLSTAND = ("taetigkeit_dauer", "ereignis_dauer", "maschinenbericht_stillstand")
+DECKUNG = ("schichtbericht_deckung", "maschinenbericht_deckung")   # Schichtbericht oder Advance Report (GT42)
 
 
 def _text(v) -> str | None:
@@ -96,21 +97,37 @@ def analysieren(paket, w: Woerterbuch | None = None) -> dict:
                         "sollwerte": sollwerte, "ortsbrust_anteile": anteile}
     still = [c for c in (ringe.columns if ringe is not None else []) if c.split("[")[0] in STILLSTAND]
     deckung = None
-    if ringe is not None and "schichtbericht_deckung" in ringe:
-        deckung = round(float((ringe["schichtbericht_deckung"] == "ja").mean()), 3)
+    if ringe is not None and any(c in ringe for c in DECKUNG):
+        deckung = round(float(bericht_deckung(ringe).mean()), 3)
     ev_klassen = {}
     if ereignisse is not None and "ereignis_klasse" in ereignisse:
         ev_klassen = {str(k): int(v) for k, v in ereignisse["ereignis_klasse"].fillna("unklassifiziert")
                       .value_counts().items()}
     stillstand_ringe = 0
-    if ringe is not None and still:
-        stillstand_ringe = int((ringe[still].apply(pd.to_numeric, errors="coerce").fillna(0) > 0).any(axis=1).sum())
+    if ringe is not None and still:                 # nur berichtete Ringe: Taetigkeiten und Advance Report mit Deckung
+        werte = ringe[still].apply(pd.to_numeric, errors="coerce").fillna(0) > 0
+        gedeckt = bericht_deckung(ringe)
+        for c in still:
+            if not c.startswith("ereignis_dauer"):
+                werte[c] = werte[c] & gedeckt
+        stillstand_ringe = int(werte.any(axis=1).sum())
     lage["belege"] = {"schichtberichte": 0 if berichte is None else int(len(berichte)),
                       "ereignisse": 0 if ereignisse is None else int(len(ereignisse)), "ereignis_klassen": ev_klassen,
                       "stillstand_spalten": still, "ringe_mit_stillstand": stillstand_ringe,
-                      "schichtbericht_deckung": deckung,
+                      "schichtbericht_deckung": (round(float((ringe["schichtbericht_deckung"] == "ja").mean()), 3)
+                                                 if ringe is not None and "schichtbericht_deckung" in ringe else None),
+                      "bericht_deckung": deckung,
                       "stuetzdruck_band": bool(ringe is not None and "stuetzdruck_band_ausserhalb" in ringe)}
     return lage
+
+
+def bericht_deckung(ringe: pd.DataFrame) -> pd.Series:
+    """Je Ring: steht er in einem Bericht (Schichtbericht oder Advance Report der Maschine)? Ohne eine Spalte der
+    Deckung: alle Ringe gedeckt (aeltere Pakete; dann entscheidet allein, ob ein Wert da ist)."""
+    da = [c for c in DECKUNG if c in ringe]
+    if not da:
+        return pd.Series(True, index=ringe.index)
+    return pd.concat([ringe[c].astype(str).str.strip().str.lower() == "ja" for c in da], axis=1).any(axis=1)
 
 
 def _ablauf(id_, name, frage, vorgehen, schritt, status, gruende, fehlt=()) -> dict:
@@ -253,21 +270,24 @@ def empfehlen(lage: dict, halbbreite: float = tb.HALBBREITE) -> dict:
     ablaeufe.append(_ablauf("zusammensetzung", "Anteile der Schichten an der Ortsbrust (gemischte Ortsbrust)",
                             "RQ2", "Phase 7 · D7.1 B", "lernen: zusammensetzung", st, gr, fehlt))
 
-    # Z5: Stillstaende an Uebergaengen (Phase 9) – die Ringtabelle traegt sie, GroundML zaehlt sie noch nicht
+    # Z5: Stillstaende an Uebergaengen (Phase 9) – gerechnet in lernen: stillstaende (ML24)
     if not b["stillstand_spalten"]:
         st, gr = NICHT, ["keine Stillstände je Ring in der Ringtabelle"]
-        fehlt = ["Schichtberichte oder klassifizierte Ereignisse in GroundTunnel (GT40)"]
+        fehlt = ["Advance Reports der Maschine (GT42), Schichtberichte oder klassifizierte Ereignisse in GroundTunnel"]
     else:
         n = b["ringe_mit_stillstand"]
         gr = [f"{n} Ringe mit Stillstand"]
-        if b["schichtbericht_deckung"] is not None and b["schichtbericht_deckung"] < 1:
-            gr.append(f"Schichtberichte decken {b['schichtbericht_deckung']:.0%} der Ringe")
+        if b.get("bericht_deckung") == 0:
+            gr.append("kein Ring in einem Schichtbericht oder Advance Report: Tätigkeiten und Stillstand der Maschine "
+                      "nicht berichtet")
+        if b.get("bericht_deckung") is not None and b["bericht_deckung"] < 1:
+            gr.append(f"Berichte (Advance Report oder Schichtbericht) decken {b['bericht_deckung']:.0%} der Ringe")
         gr.append("Permutationstest möglich" if n >= MIN_EREIGNISSE_TEST else
                   f"unter {MIN_EREIGNISSE_TEST} Ringen mit Stillstand: Fälle beschreiben (D9.2 C)")
         st = MOEGLICH if n >= MIN_EREIGNISSE_TEST else EINGESCHRAENKT
         fehlt = []
     ablaeufe.append(_ablauf("z5_stillstaende", "Stillstände je Ring nahe den Übergängen", "Z5 · H05, H07",
-                            "Phase 9 · D9.1–D9.3", "noch kein Schritt in lernen: Ringtabelle in Orange oder Python",
+                            "Phase 9 · D9.1–D9.3", "lernen: stillstaende (D9.2 C, D9.3 A)",
                             st, gr, fehlt))
     return {"halbbreite": halbbreite, "halbbreite_vorschlag": vorschlag, "ablaeufe": ablaeufe, "hinweise": hinweise,
             "lernen_moeglich": rq2 != NICHT}

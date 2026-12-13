@@ -2,7 +2,8 @@
 (Effektstaerken, RQ1) → Bewertung → Robustheit (NNDM, verschachtelte Kreuzvalidierung, Permutationswichtigkeit, M4) →
 Vorhersage je Ring mit konformer Menge und Bereich der Anwendbarkeit → Erwartungsband und Abweichungspruefung (M5) →
 Zusammensetzung der Ortsbrust (M6) → Uebereinstimmung mit dem Laengsschnitt nach Abstand → eigenes Paket (from
-ground-ml, next ground-twin), das das gelesene erbt.
+ground-ml, next ground-twin), das das gelesene erbt. Daneben die Nebenanalyse Z5: Stillstaende je Ring nahe den
+Uebergaengen des Laengsschnitts (ML24).
 
 Regeln, die vor dem Ergebnis feststehen (Vault, Procedure Plan D0.4): Fenster ±5 m, nur Fenster ohne Ausschluss,
 Merkmale aus dem Woerterbuch, leave-one-borehole-out, Huerde = haeufigste Klasse und Laengsschnitt ohne die Bohrung,
@@ -24,14 +25,15 @@ from . import bewertung as bw
 from . import datenlage as dl
 from . import kennwerte as kw
 from . import robust as rb
+from . import stillstaende as st
 from . import tabellen as tb
 from . import vertrauen as vt
 from . import zusammensetzung as zs
 from .woerterbuch import Woerterbuch, standard
 
 ALPHA = 0.2
-SCHRITTE = ("paket", "datenlage", "referenz", "kennwerte", "bewertung", "robustheit", "vorhersage", "band", "zusammensetzung",
-            "h09", "ausgabe")                                                   # fuer den Fortschritt (Seite)
+SCHRITTE = ("paket", "datenlage", "referenz", "kennwerte", "bewertung", "robustheit", "vorhersage", "band", "stillstaende",
+            "zusammensetzung", "h09", "ausgabe")                                                   # fuer den Fortschritt (Seite)
 
 
 def _json_wert(v):
@@ -145,7 +147,9 @@ def ausfuehren(quelle: Path | str, ziel: Path | str | None = None, *, halbbreite
                    "band": f"P{round(bd.QUANTILE[0] * 100)}–P{round(bd.QUANTILE[1] * 100)} je Klasse, konform "
                            f"ausgeglichen; Lauf ab k = {bd.K} Ringen, Belege ±{bd.FENSTER_RINGE} Ringe",
                    "kennwerte": "Cliff's delta mit Bootstrap über Fenster; PELT, kleinster Abschnitt "
-                                f"{kw.MIN_ABSCHNITT} Ringe, Strafe {kw.STRAFE:g}·σ²·ln n"},
+                                f"{kw.MIN_ABSCHNITT} Ringe, Strafe {kw.STRAFE:g}·σ²·ln n",
+                   "stillstaende": f"nahe = < {st.FENSTER} Ringe zum Übergang (Empfindlichkeit {st.FENSTER_EMPFINDLICHKEIT}); "
+                                   f"Test ab {dl.MIN_EREIGNISSE_TEST} Ringen einer Art, sonst beschreibend"},
         "kennwerte": kennwerte,
         "datenlage": lage,
     }
@@ -197,6 +201,12 @@ def ausfuehren(quelle: Path | str, ziel: Path | str | None = None, *, halbbreite
         vorhersage[c] = werte
     if band.get("groesse") and tb.KLASSE in ringtab.columns:
         bericht["kennwerte"]["wechselpunkte"] = kw.wechselpunkte(ringtab, band["groesse"], ringtab[tb.KLASSE])
+    melden("stillstaende")                      # Z5 (ML24): beschreibend, Test erst ab 10 Ringen einer Art
+    still, spalten = st.auswerten(ringtab)
+    bericht["stillstaende"] = still
+    bericht["hinweise"].extend(still.pop("hinweise", []))
+    for c, werte in spalten.items():
+        vorhersage[c] = werte
     melden("zusammensetzung")
     zus = zs.bewerten(fenster_ref, merkmal_namen, _bohrungen_anteile(fenster, halbbreite),
                       bootstrap=min(bootstrap, 500), seed=seed)
