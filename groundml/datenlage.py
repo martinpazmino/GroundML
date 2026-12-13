@@ -253,7 +253,7 @@ def empfehlen(lage: dict, halbbreite: float = tb.HALBBREITE) -> dict:
     ablaeufe.append(_ablauf("zusammensetzung", "Anteile der Schichten an der Ortsbrust (gemischte Ortsbrust)",
                             "RQ2", "Phase 7 · D7.1 B", "lernen: zusammensetzung", st, gr, fehlt))
 
-    # Z5: Stillstaende an Uebergaengen (Phase 9) – die Ringtabelle traegt sie, GroundML zaehlt sie noch nicht
+    # Z5: Stillstaende an Uebergaengen (Phase 9) – gerechnet in lernen: stillstaende (ML24)
     if not b["stillstand_spalten"]:
         st, gr = NICHT, ["keine Stillstände je Ring in der Ringtabelle"]
         fehlt = ["Schichtberichte oder klassifizierte Ereignisse in GroundTunnel (GT40)"]
@@ -267,7 +267,7 @@ def empfehlen(lage: dict, halbbreite: float = tb.HALBBREITE) -> dict:
         st = MOEGLICH if n >= MIN_EREIGNISSE_TEST else EINGESCHRAENKT
         fehlt = []
     ablaeufe.append(_ablauf("z5_stillstaende", "Stillstände je Ring nahe den Übergängen", "Z5 · H05, H07",
-                            "Phase 9 · D9.1–D9.3", "noch kein Schritt in lernen: Ringtabelle in Orange oder Python",
+                            "Phase 9 · D9.1–D9.3", "lernen: stillstaende (D9.2 C, D9.3 A)",
                             st, gr, fehlt))
     return {"halbbreite": halbbreite, "halbbreite_vorschlag": vorschlag, "ablaeufe": ablaeufe, "hinweise": hinweise,
             "lernen_moeglich": rq2 != NICHT}

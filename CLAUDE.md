@@ -16,7 +16,7 @@ GroundTunnel + GroundML; the method comes from the thesis vault (docs/02).
 - `docs/03_orange.md`: roles in Orange tables, the widgets, the example workflow, the command line.
 - `docs/04_packages_and_dictionary.md`: packages in and out, the pinned copy of `ground-dict` (ML10), GroundModel
   provenance (ML9).
-- `docs/05_decisions.md`: decisions ML1–ML21.
+- `docs/05_decisions.md`: decisions ML1–ML24.
 - `docs/07_example_drive.md`: the Beispielvortrieb, the main example of the Ground Family (`beispiel/paket/`, written by GroundTunnel's `werkzeuge/beispiel_kette.py`; never edit by hand).
 - `docs/06_web_page.md`: the page in the style of Orange (layout, widgets, runs, `?pkg=`, every route).
 
@@ -46,8 +46,9 @@ GroundTunnel + GroundML; the method comes from the thesis vault (docs/02).
   (LOBO via `CrossValidationFeature`, baselines, metrics, bootstrap, one-SE, random vs. borehole), `vertrauen.py`
   (conformal, AOA, agreement by distance), `robust.py` (M4: NNDM, nested CV, permutation importance; LDA lives in
   `bewertung.py`), `band.py` (M5: expected band, deviation check with shift logs, H10), `zusammensetzung.py` (M6),
-  `kennwerte.py` (RQ1: Cliff's delta, PELT), `lernen.py` (whole run + package), `p00.py` (synthetic package; knows
-  the cause of each deviation). Shift logs only time, ring and activity, never shift, names or free text (ML16).
+  `kennwerte.py` (RQ1: Cliff's delta, PELT), `stillstaende.py` (Z5: downtime near
+  transitions), `lernen.py` (whole run + package), `p00.py` (synthetic package; knows the cause of each deviation).
+  Shift logs only time, ring and activity, never shift, names or free text (ML16).
 - Orange: `groundml/widgets` (Ground-Paket, Ground-Bewertung, Ground-Vorhersage), `groundml/workflows/*.ows`; entry
   points in `pyproject.toml`; `pip install -e .` registers the add-on.
 - Page (ML12): `python -m groundml server [--port 8700 --arbeit <dir> --kein-browser]` (Windows: `start.bat`; in cloud

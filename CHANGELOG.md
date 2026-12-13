@@ -2,6 +2,11 @@
 
 ## 0.6.0 – unreleased
 
+- **Downtime near transitions, secondary analysis Z5** (ML24, [docs/02 §10](docs/02_method_from_the_vault.md)): new
+  step `stillstaende` of `lernen` (after `band`, report key `stillstaende`, column `uebergang_abstand_ringe`): per kind
+  of downtime, rate and minutes within 5 rings of a change of the Längsschnitt unit against homogeneous zones (10 as
+  sensitivity); cases described, a circular-shift permutation test only from 10 rings with downtime of a kind; rings
+  without shift-log coverage are "not reported", never 0. The workflow `z5_stillstaende` of `analyse` points to it.
 - **First step: data situation and recommended workflows** (ML23, [docs/02 §0](docs/02_method_from_the_vault.md)):
   `python -m groundml analyse <paket>`; `lernen` starts with it and stops with reasons when no classification is
   possible; the widget Ground-Paket lists the workflows of the procedure plan with their status.

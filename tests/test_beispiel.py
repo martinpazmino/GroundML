@@ -92,3 +92,17 @@ def test_kaputte_kopie_wird_ersetzt_und_zeilenenden_werden_genannt(tmp_path, mon
     monkeypatch.setattr(apl, "BEISPIEL_ORDNER", kopie)
     with pytest.raises(ArbeitsplatzFehler, match="sha256 stimmt nicht.*core.autocrlf"):
         Arbeitsplatz(tmp_path / "neu").paket_beispiel()
+
+
+def test_stillstaende_nahe_den_uebergaengen_beschreibend(bericht):
+    """Z5 (ML24): der Beispielvortrieb hat je Art weniger als 10 Ringe mit Stillstand, also nur Faelle (D9.2 C)."""
+    b, ziel = bericht
+    s = b["stillstaende"]
+    assert s["uebergaenge"] > 0 and s["ringe_nahe"] > 0 and s["faelle"]
+    assert all(a["auswertung"] == "beschreibend" and "test" not in a for a in s["arten"].values())
+    a = s["arten"]["taetigkeit_dauer[stillstand]"]
+    assert a["nicht_berichtet"] == 18                 # Ringe ohne Schichtbericht zaehlen nicht als 0
+    assert a["vergleich"]["nahe"]["ringe"] + a["vergleich"]["homogen"]["ringe"] == a["berichtet"]
+    assert any(f["art"] == "taetigkeit_dauer[werkzeugwechsel]" and f["ring"] in (337, "337") for f in s["faelle"])
+    v = pd.read_parquet(ziel / "vorhersage.parquet")
+    assert "uebergang_abstand_ringe" in v and (v["uebergang_abstand_ringe"] == 0).sum() == 2 * s["uebergaenge"]
