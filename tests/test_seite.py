@@ -205,3 +205,16 @@ def test_ein_beispiel_auch_aus_groundtunnel(tmp_path):
             z.writestr(pfad, daten)
     assert a.paket_zip("vortrieb.zip", puffer.getvalue())["id"] == BEISPIEL
     assert [p["id"] for p in a.pakete()] == [BEISPIEL]
+
+
+def test_skripte_mit_version(tmp_path):
+    """ML26: jede Datei aus /static/ steht mit ?v=<Hash ihres Inhalts> in der Seite, damit der Browser nach einem Update
+    nie alte und neue Skripte mischt; Seite und Skripte mit Cache-Control: no-cache."""
+    import hashlib
+    c = TestClient(app_bauen(tmp_path / "arbeit"))
+    r = c.get("/")
+    assert r.headers["cache-control"] == "no-cache"
+    for name in ("app.js", "widgets.js", "diagramme.js", "stil.css"):
+        v = hashlib.sha256((WEB / name).read_bytes()).hexdigest()[:10]
+        assert f'/static/{name}?v={v}"' in r.text
+        assert c.get(f"/static/{name}?v={v}").headers["cache-control"] == "no-cache"

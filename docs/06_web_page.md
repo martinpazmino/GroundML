@@ -86,6 +86,7 @@ The **Beispielvortrieb** ([07](07_example_drive.md)) is the one example of the f
 
 | Route | Use |
 |---|---|
+| `GET /` | the page; every `/static/` file with `?v=<hash of its content>` (ML26), page and scripts with `Cache-Control: no-cache` |
 | `GET /gesund` | health, without password |
 | `GET /api/info` | version, dictionary, addresses of GroundModel and GroundTunnel (`GROUNDML_GROUNDMODEL`, `GROUNDML_GROUNDTUNNEL`), source code, the example drive |
 | `GET /api/workflow.ows` | the example workflow for Orange |

@@ -2,6 +2,8 @@
 
 ## 0.6.0 – unreleased
 
+- **Scripts with a version** (ML26): the page names every file of `/static/` with `?v=<hash of its content>`, so after
+  an update the browser never mixes old and new scripts (it did: *w is not a function* in the new widget Datenlage).
 - **Data situation as the first widget, one example** (ML25, [docs/06 §2](docs/06_web_page.md)): new widget
   *Datenlage* between Ground-Paket and Merkmale, opened first when a package arrives: what arrives and what the data
   carry. The page has only the Beispielvortrieb (no *P00 laden*, `POST /api/paket/demo` removed); a Beispielvortrieb
