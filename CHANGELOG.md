@@ -2,6 +2,9 @@
 
 ## 0.6.0 – unreleased
 
+- **Complete example** (ML27, GroundTunnel GT45, [docs/07](docs/07_example_drive.md)): the Beispielvortrieb is written
+  again; every workflow of the data situation is possible and `lernen` ends without a hint (13 windows, shares per
+  ring, Z5 with the permutation test). Tests check it stays so.
 - **Scripts with a version** (ML26): the page names every file of `/static/` with `?v=<hash of its content>`, so after
   an update the browser never mixes old and new scripts (it did: *w is not a function* in the new widget Datenlage).
 - **Data situation as the first widget, one example** (ML25, [docs/06 §2](docs/06_web_page.md)): new widget

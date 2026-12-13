@@ -5,46 +5,46 @@
   "next": "ground-ml",
   "dictionary": "ground-dict@0.9",
   "crs": "EPSG:25832",
-  "created": "2026-12-13T18:03:02Z",
+  "created": "2026-12-13T22:07:43Z",
   "files": [
     {
       "path": "tabellen/ringtabelle.parquet",
       "type": "Ringtabelle",
       "thema": "ringtabelle",
-      "sha256": "5191a3d979dfd975776c9804aa7d1b3c3cce540ce7d22a865f1a95d411a8ff91",
+      "sha256": "48297ae51b949dbc88ae38e426980b38c42ceb9c89f5f1de8c47bb8dd27842e0",
       "rows": 900
     },
     {
       "path": "tabellen/bohrungsfenster.parquet",
       "type": "Bohrungsfenster",
       "thema": "bohrungsfenster",
-      "sha256": "635f58f893ca03e5acb7989520bcb0b05b3e260801569faae5cfaffc95af4cf7",
-      "rows": 48
+      "sha256": "69bbf2a46300c9ebfa7297c7238672612605abc001b60b21968b72927e370924",
+      "rows": 51
     },
     {
       "path": "tabellen/schichtberichte.parquet",
       "type": "Schichtberichte",
       "thema": "schichtberichte",
-      "sha256": "b3ee7f2d8981b853d537a888652f5894008707b789e8ff1c824c5905e34e3392",
-      "rows": 254
+      "sha256": "20514a039af1050d76b16b3ed24ddecaf979960c01ec4504228b8c15ca781777",
+      "rows": 295
     },
     {
       "path": "tabellen/ereignisse.parquet",
       "type": "Ereignisse",
       "thema": "ereignisse",
-      "sha256": "4184506d3eff50d691df538d14b2a31287fb207f4b37bf707dde280d93b9fd0b",
+      "sha256": "dd37b64776736973a567097d2196be795746263ef88b18aa64c04c8a611f3f7f",
       "rows": 7
     },
     {
       "path": "bericht.json",
       "type": "Bericht",
-      "sha256": "19879e88c4792f49c27456db427e38b747bc13ed9efc109f923bc12ead9a28d1"
+      "sha256": "487cfdd1c1bc7ac02f8587d7e9c0cecbc7a37889d32e4b22b2b292113f58dfdc"
     }
   ],
   "inherits": [
     {
       "manifest": "geerbt/ground-model/ground-package.json",
-      "sha256": "e2499943fe455e83a073f30175272419e78b7654330455aa777c7ce62e05153d",
+      "sha256": "2ca9378d2a5185430fad0dc4d8aad687f6c77c70dbbfd190c162f8b5746b7cf5",
       "from": "ground-model"
     }
   ]

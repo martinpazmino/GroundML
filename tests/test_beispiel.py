@@ -36,8 +36,8 @@ def test_paket_gueltig_mit_kette_und_schichtberichten():
 
 def test_lauf_bringt_jede_ursache_an_ihren_platz(bericht):
     b, ziel = bericht
-    assert b["hinweise"] == [] or all("Zusammensetzung" in h for h in b["hinweise"]), b["hinweise"]
-    assert b["fenster"] == 12 and b["gewaehlt"]
+    assert b["hinweise"] == [], b["hinweise"]                  # vollstaendig (GroundTunnel GT45): nichts bleibt offen
+    assert b["fenster"] == 13 and b["gewaehlt"] and b["zusammensetzung"]["gewaehlt"]
     werte = {z["modell"]: z["balanced_accuracy"] for z in b["bewertung"]}
     assert werte[b["gewaehlt"]] > werte["Baseline: Längsschnitt ohne diese Bohrung"]
     laeufe = b["band"]["laeufe"]
@@ -48,7 +48,7 @@ def test_lauf_bringt_jede_ursache_an_ihren_platz(bericht):
     assert klasse(DRUCKSTUFE)[0] == "betrieb" and "Stützdruck" in klasse(DRUCKSTUFE)[1]
     assert klasse(LINSE)[0] == "geologie_moeglich"
     assert klasse(ANLAUF)[0] == "betrieb" and "Anlaufphase" in klasse(ANLAUF)[1]
-    assert b["band"]["zusammenfassung"]["berichte"] and b["band"]["zusammenfassung"]["abdeckung_berichte"] > 0.95
+    assert b["band"]["zusammenfassung"]["berichte"] and b["band"]["zusammenfassung"]["abdeckung_berichte"] == 1
     v = pd.read_parquet(ziel / "vorhersage.parquet")
     assert len(v) == 900 and set(v["band_flag"]) <= {"ja", "nein", "kein Band"}
 
@@ -68,7 +68,7 @@ def test_seite_laedt_das_beispiel(tmp_path):
     assert c.post("/api/paket/beispiel").json()["id"] == BEISPIEL           # bleibt, wie es ist
     assert [x["id"] for x in c.get("/api/pakete").json()] == [BEISPIEL]
     a = c.get(f"/api/paket/{BEISPIEL}").json()
-    assert sum(1 for f in a["fenster"] if f["referenz"]) == 12
+    assert sum(1 for f in a["fenster"] if f["referenz"]) == 13
     json.dumps(a)
     assert np.isfinite(a["ringe"]["station_von"])
 
@@ -94,14 +94,16 @@ def test_kaputte_kopie_wird_ersetzt_und_zeilenenden_werden_genannt(tmp_path, mon
         Arbeitsplatz(tmp_path / "neu").paket_beispiel()
 
 
-def test_stillstaende_nahe_den_uebergaengen_beschreibend(bericht):
-    """Z5 (ML24): der Beispielvortrieb hat je Art weniger als 10 Ringe mit Stillstand, also nur Faelle (D9.2 C)."""
+def test_stillstaende_nahe_den_uebergaengen(bericht):
+    """Z5 (ML24): im Beispielvortrieb hat der Stillstand der Schichtberichte mindestens 10 Ringe, also den Test
+    (D9.2 A); die anderen Arten bleiben Faelle (D9.2 C). Jeder Ring steht in einem Bericht (GroundTunnel GT45)."""
     b, ziel = bericht
     s = b["stillstaende"]
     assert s["uebergaenge"] > 0 and s["ringe_nahe"] > 0 and s["faelle"]
-    assert all(a["auswertung"] == "beschreibend" and "test" not in a for a in s["arten"].values())
     a = s["arten"]["taetigkeit_dauer[stillstand]"]
-    assert a["nicht_berichtet"] == 18                 # Ringe ohne Schichtbericht zaehlen nicht als 0
+    assert a["auswertung"] != "beschreibend" and "test" in a
+    assert all(x["auswertung"] == "beschreibend" for k, x in s["arten"].items() if k != "taetigkeit_dauer[stillstand]")
+    assert all(x["nicht_berichtet"] == 0 for x in s["arten"].values())
     assert a["vergleich"]["nahe"]["ringe"] + a["vergleich"]["homogen"]["ringe"] == a["berichtet"]
     assert any(f["art"] == "taetigkeit_dauer[werkzeugwechsel]" and f["ring"] in (337, "337") for f in s["faelle"])
     v = pd.read_parquet(ziel / "vorhersage.parquet")

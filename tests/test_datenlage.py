@@ -38,12 +38,14 @@ def test_p00_alle_ablaeufe_mit_grund_und_json(p00_paket):
     assert b["empfehlung"]["lernen_moeglich"] and stand(b, "rq2_lobo")["status"] != dl.NICHT
 
 
-def test_beispiel_nennt_die_klasse_an_nur_einer_bohrung(beispiel):
+def test_beispiel_traegt_jeden_ablauf(beispiel):
+    """Der Beispielvortrieb ist vollstaendig (GroundTunnel GT45): jeder Ablauf moeglich, kein Hinweis."""
     b = dl.pruefen(beispiel)
-    rq2 = stand(b, "rq2_lobo")
-    assert rq2["status"] == dl.EINGESCHRAENKT and any("gemischt" in g for g in rq2["gruende"])
-    assert stand(b, "h06_sollwerte")["status"] == dl.MOEGLICH
-    assert stand(b, "z5_stillstaende")["status"] == dl.EINGESCHRAENKT       # unter 10 Ringen: beschreiben (D9.2 C)
+    e = b["empfehlung"]
+    assert [a["id"] for a in e["ablaeufe"] if a["status"] != dl.MOEGLICH] == [], e["ablaeufe"]
+    assert e["hinweise"] == [] and e["lernen_moeglich"]
+    assert all(v["fenster"] >= dl.GUT_FENSTER_KLASSE for v in b["fenster"]["5"]["klassen"].values())
+    assert b["ringe"]["mit_maschinendaten"] == b["ringe"]["anzahl"] and b["belege"]["bericht_deckung"] == 1
 
 
 def test_zu_schmales_fenster_schlaegt_eine_andere_halbbreite_vor(beispiel):
