@@ -2,6 +2,10 @@
 
 ## 0.6.0 – unreleased
 
+- **Data situation as the first widget, one example** (ML25, [docs/06 §2](docs/06_web_page.md)): new widget
+  *Datenlage* between Ground-Paket and Merkmale, opened first when a package arrives: what arrives and what the data
+  carry. The page has only the Beispielvortrieb (no *P00 laden*, `POST /api/paket/demo` removed); a Beispielvortrieb
+  handed over by GroundTunnel replaces the copy. Page and scripts with `Cache-Control: no-cache`.
 - **Downtime near transitions, secondary analysis Z5** (ML24, [docs/02 §10](docs/02_method_from_the_vault.md)): new
   step `stillstaende` of `lernen` (after `band`, report key `stillstaende`, column `uebergang_abstand_ringe`): per kind
   of downtime, rate and minutes within 5 rings of a change of the Längsschnitt unit against homogeneous zones (10 as

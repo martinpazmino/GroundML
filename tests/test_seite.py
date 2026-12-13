@@ -105,7 +105,8 @@ def test_api_von_ende_zu_ende(tmp_path):
     info = c.get("/api/info").json()
     assert info["app"] == "ground-ml" and info["woerterbuch"] == "ground-dict@0.9"
     assert c.get("/api/pakete").json() == []
-    p = c.post("/api/paket/demo").json()
+    assert c.post("/api/paket/demo").status_code in (404, 405)      # ein Beispiel in der Familie (ML25): kein P00
+    p = Arbeitsplatz(tmp_path / "arbeit").paket_demo()               # P00 bleibt Testdaten, nicht auf der Seite
     # dasselbe Paket als ZIP hochgeladen
     puffer = io.BytesIO()
     inhalt = tmp_path / "arbeit" / "pakete" / p["id"] / "inhalt"
@@ -185,3 +186,22 @@ def test_server_startet_ohne_browser_und_start_bat_passt(monkeypatch, capsys):
     bat = (WURZEL / "start.bat").read_text("utf-8")
     assert "-m groundml server --port 8700" in bat and "constraints.txt" in bat
 
+
+
+def test_ein_beispiel_auch_aus_groundtunnel(tmp_path):
+    """ML25: das Paket des Beispielvortriebs, das GroundTunnel weitergibt (?pkg= oder ZIP), ist dasselbe Beispiel:
+    es ersetzt die Kopie unter derselben Kennung, und »Beispielvortrieb laden« behaelt es."""
+    from groundml.arbeitsplatz import BEISPIEL, BEISPIEL_ORDNER
+    a = Arbeitsplatz(tmp_path / "arbeit")
+    assert a.paket_beispiel()["quelle"] == "beispiel"
+    dateien = {f.relative_to(BEISPIEL_ORDNER).as_posix(): f.read_bytes() for f in BEISPIEL_ORDNER.rglob("*") if f.is_file()}
+    u = a.paket_dateien(dateien, "http://localhost:8600/paket/x/ground-package.json")
+    assert u["id"] == BEISPIEL and u["gueltig"] and "GroundTunnel" in u["name"]
+    assert [p["id"] for p in a.pakete()] == [BEISPIEL]
+    assert a.paket_beispiel()["quelle"].startswith("http")          # die weitergegebene Kopie bleibt
+    puffer = io.BytesIO()
+    with zipfile.ZipFile(puffer, "w") as z:
+        for pfad, daten in dateien.items():
+            z.writestr(pfad, daten)
+    assert a.paket_zip("vortrieb.zip", puffer.getvalue())["id"] == BEISPIEL
+    assert [p["id"] for p in a.pakete()] == [BEISPIEL]

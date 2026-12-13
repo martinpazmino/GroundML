@@ -14,7 +14,7 @@ function fensterZeigen() {
     el("h2", { text: k.name }), el("span", { klasse: "zweck", text: k.zweck })),
     el("div", { klasse: "fenster-rumpf" }, steuerung, haupt), fuss);
   if (!zustand.paket && k.id !== "paket") {
-    haupt.append(leer("Noch kein Paket. Im Widget Ground-Paket ein Paket von GroundTunnel öffnen oder P00 laden.",
+    haupt.append(leer("Noch kein Paket. Im Widget Ground-Paket ein Paket von GroundTunnel öffnen oder den Beispielvortrieb laden.",
       el("button", { klasse: "knopf", type: "button", text: "Ground-Paket öffnen", onclick: () => oeffnen("paket") })));
     return;
   }
@@ -81,8 +81,6 @@ const WIDGETS = {
         el("button", { klasse: "knopf zweit klein", type: "button", text: "ZIP öffnen …", onclick: () => datei.click() }), datei,
         el("button", { klasse: "knopf klein", type: "button", text: "Beispielvortrieb laden", title: "Das Hauptbeispiel der Ground Family: derselbe Vortrieb in GroundModel und GroundTunnel (erfunden)",
           onclick: () => beispielLaden({ rechnen: false }) }),
-        el("button", { klasse: "knopf zweit klein", type: "button", text: "P00 laden", title: "Synthetischer Vortrieb, keine Projektdaten",
-          onclick: async () => { status("P00 wird erzeugt …", true); const p = await api("/api/paket/demo", { method: "POST" }); await paketeLaden(); await paketWaehlen(p.id); status("P00 geladen"); } }),
         zustand.paket ? el("button", { klasse: "knopf zweit klein", type: "button", text: "Entfernen",
           onclick: async () => { await api(`/api/paket/${zustand.paket}`, { method: "DELETE" }); await paketeLaden(); await paketWaehlen((zustand.pakete[0] || {}).id || null); } }) : null)));
     const e = zustand.einstellungen;
@@ -94,8 +92,7 @@ const WIDGETS = {
 
     if (!zustand.paket) {
       haupt.append(leer("Ein Paket von GroundTunnel öffnen: als ZIP, über »Weiter in GroundML« in GroundTunnel, oder den Beispielvortrieb der Ground Family laden.",
-        el("button", { klasse: "knopf", type: "button", text: "Beispielvortrieb laden", onclick: () => beispielLaden() }),
-        el("button", { klasse: "knopf zweit", type: "button", text: "P00 laden", onclick: async () => { const p = await api("/api/paket/demo", { method: "POST" }); await paketeLaden(); await paketWaehlen(p.id); } })));
+        el("button", { klasse: "knopf", type: "button", text: "Beispielvortrieb laden", onclick: () => beispielLaden() })));
       return;
     }
     if (zustand.ansichtFehler) { haupt.append(el("p", { klasse: "hinweis fehler", text: zustand.ansichtFehler })); return; }
@@ -116,18 +113,8 @@ const WIDGETS = {
     haupt.append(el("div", { klasse: "kacheln" }, kachel(String(ref), "Fenster als Referenz", `±${a.halbbreite} m`),
       kachel(String(a.fenster.length - ref), "ausgeschlossen", "mit Grund"), kachel(String(a.klassen.length), "Klassen", a.klassen.join(", ")),
       kachel(String(a.ringe.anzahl), "Ringe", "der unsichere Teil")));
-    if (a.datenlage) {                                   // erster Schritt (ML23): welche Abläufe die Daten tragen
-      const e = a.datenlage.empfehlung;
-      const marke = { moeglich: ["ok", "✓ möglich"], eingeschraenkt: ["warn", "~ eingeschränkt"], nicht_moeglich: ["aus", "✗ nicht möglich"] };
-      haupt.append(el("h3", { text: "Datenlage: empfohlene Abläufe" }));
-      for (const h of e.hinweise) haupt.append(el("p", { klasse: "hinweis", text: h }));
-      haupt.append(el("ul", { klasse: "ablaeufe" }, ...e.ablaeufe.map((x) => el("li", {},
-        el("div", { klasse: "ablauf-kopf" }, el("span", { klasse: `chip ${marke[x.status][0]}`, text: marke[x.status][1] }),
-          el("strong", { text: x.name }), el("span", { klasse: "leise klein", text: x.frage })),
-        el("div", { klasse: "klein", text: x.gruende.join("; ") }),
-        x.fehlt.length ? el("div", { klasse: "klein", text: `Fehlt: ${x.fehlt.join("; ")}` }) : null,
-        el("div", { klasse: "leise klein", text: `${x.vorgehensplan} · ${x.schritt}` })))));
-    }
+    if (a.datenlage) haupt.append(el("p", { klasse: "hinweis info" }, "Was diese Daten tragen, zeigt das Widget ",
+      el("a", { href: "#", text: "Datenlage", onclick: (ev) => { ev.preventDefault(); oeffnen("datenlage"); } }), "."));
     haupt.append(el("h3", { text: "Bohrungsfenster" }));
     haupt.append(tabelle(["Bohrung", "Station", "Versatz", "gültige Ringe", "beobachtet", "Längsschnitt", "GroundModel", "Stand"],
       a.fenster.map((f) => ({ klasse: f.referenz ? "" : "", zellen: [f.bohrung_id, zahl(f.station, 1), zahl(f.versatz, 1), f.ringe_gueltig,
@@ -136,6 +123,63 @@ const WIDGETS = {
         f.referenz ? el("span", { klasse: "chip ok", text: "✓ Referenz" }) : el("span", { klasse: "chip aus", title: f.grund, text: `✗ ${f.grund}` })] })),
       { zahlen: [1, 2, 3] }));
     fuss.append(el("span", { text: `Ausgang Referenz: ${ref} Fenster` }), el("span", { text: `Ausgang Ringe: ${a.ringe.anzahl}` }));
+  },
+
+  // ------------------------------------------------------------------ Datenlage (erster Schritt, ML23/ML25)
+  datenlage(steuerung, haupt, fuss) {
+    if (zustand.ansichtFehler) { haupt.append(el("p", { klasse: "hinweis fehler", text: zustand.ansichtFehler })); return; }
+    const a = zustand.ansicht;
+    if (!a) { haupt.append(leer("Lädt …")); return; }
+    const d = a.datenlage;
+    if (!d) { haupt.append(leer("Keine Datenlage für dieses Paket.")); return; }
+    const e = d.empfehlung, r = d.ringe, b = d.belege, m = d.merkmale;
+    const fh = d.fenster[`${a.halbbreite}`] || d.fenster[String(e.halbbreite)] || {};
+    const einst = zustand.einstellungen;
+    steuerung.append(gruppe("Bohrungsfenster", wahl([2, 5, 10], einst.halbbreite, (v) => `±${v} m`, (v) => einstellen({ halbbreite: v })),
+      el("p", { klasse: "leise klein", stil: "margin:0", text: e.halbbreite_vorschlag && e.halbbreite_vorschlag !== e.halbbreite
+        ? `Vorschlag nach der Datenlage: ±${e.halbbreite_vorschlag} m.` : "Die Empfehlung gilt für diese Breite." })));
+    steuerung.append(gruppe("Was es heißt",
+      el("p", { klasse: "leise klein", stil: "margin:0", text: "✓ möglich: die Daten tragen den Ablauf. ~ eingeschränkt: er läuft, mit dem genannten Vorbehalt. ✗ nicht möglich: es fehlt, was darunter steht. Gezählt wird nur, gelernt wird hier nichts." })));
+
+    // 1. Was ankommt
+    haupt.append(el("h3", { text: "1 · Was ankommt" }));
+    haupt.append(el("div", { klasse: "kacheln" },
+      kachel(String(r.anzahl), "Ringe", `${r.mit_maschinendaten ?? 0} mit Maschinendaten`),
+      kachel(`${fh.gueltig ?? 0}/${fh.fenster ?? 0}`, "Bohrungsfenster gültig", `±${fh.halbbreite ?? a.halbbreite} m an ${fh.bohrungen ?? 0} Bohrungen`),
+      kachel(String(Object.keys(fh.klassen || {}).length), "Klassen mit Fenstern", Object.keys(fh.klassen || {}).join(", ") || "–"),
+      kachel(String(m.zulaessig.length), "zulässige Merkmale", `${m.standard.length} im Standard`)));
+    haupt.append(tabelle(["Thema", "Zeilen"], Object.entries(d.tabellen).map(([t, n]) => [t, n ?? "?"]), { zahlen: [1] }));
+    const ja = (x) => x ? "ja" : "nein";
+    const anteil = (x) => x === null || x === undefined ? "–" : `${Math.round(x * 100)} %`;
+    haupt.append(el("dl", { klasse: "eigenschaften" },
+      el("dt", { text: "Projekt" }), el("dd", { text: `${d.projekt || "–"} · ${(d.kette || []).join(" ← ")} · ${d.woerterbuch || "–"}` }),
+      el("dt", { text: "Boden je Ring" }), el("dd", { text: Object.entries(r.boden_je_ring || {}).map(([k, v]) => `${k} ${v}`).join(", ") || "–" }),
+      el("dt", { text: "Lage" }), el("dd", { text: `Station ${ja(r.station)} · Abstand zur Bohrung ${ja(r.abstand_bohrung)} · zur Schichtgrenze ${ja(r.abstand_grenze)} · Anlaufphase ${r.anlaufphase ?? "–"} Ringe` }),
+      el("dt", { text: "Ausschlüsse" }), el("dd", { text: Object.entries(fh.ausschluesse || {}).map(([k, v]) => `${k} ${v}`).join(", ") || "keine" }),
+      el("dt", { text: "Sollwerte" }), el("dd", { text: m.sollwerte.join(", ") || "keine" }),
+      el("dt", { text: "Anteile an der Ortsbrust" }), el("dd", { text: m.ortsbrust_anteile.length ? `${m.ortsbrust_anteile.length} Spalten` : "keine" }),
+      el("dt", { text: "Belege" }), el("dd", { text: `${b.schichtberichte} Schichtberichte · ${b.ereignisse} Ereignisse` + (Object.keys(b.ereignis_klassen).length ? ` (${Object.entries(b.ereignis_klassen).map(([k, v]) => `${k} ${v}`).join(", ")})` : "") }),
+      el("dt", { text: "Stillstände" }), el("dd", { text: `${b.ringe_mit_stillstand} Ringe mit Stillstand · Deckung Schichtberichte ${anteil(b.schichtbericht_deckung)} · Vortriebsberichte ${anteil(b.bericht_deckung)}` }),
+      el("dt", { text: "Stützdruckband" }), el("dd", { text: ja(b.stuetzdruck_band) })));
+
+    // 2. Was möglich ist
+    const marke = { moeglich: ["ok", "✓ möglich"], eingeschraenkt: ["warn", "~ eingeschränkt"], nicht_moeglich: ["aus", "✗ nicht möglich"] };
+    haupt.append(el("h3", { text: `2 · Was möglich ist (Referenz ±${e.halbbreite} m)` }));
+    for (const h of e.hinweise) haupt.append(el("p", { klasse: "hinweis", text: h }));
+    haupt.append(el("ul", { klasse: "ablaeufe" }, ...e.ablaeufe.map((x) => el("li", {},
+      el("div", { klasse: "ablauf-kopf" }, el("span", { klasse: `chip ${marke[x.status][0]}`, text: marke[x.status][1] }),
+        el("strong", { text: x.name }), el("span", { klasse: "leise klein", text: x.frage })),
+      el("div", { klasse: "klein", text: x.gruende.join("; ") }),
+      x.fehlt.length ? el("div", { klasse: "klein", text: `Fehlt: ${x.fehlt.join("; ")}` }) : null,
+      el("div", { klasse: "leise klein", text: `${x.vorgehensplan} · ${x.schritt}` })))));
+    haupt.append(e.lernen_moeglich
+      ? el("div", { klasse: "leiste", stil: "display:flex;gap:8px;flex-wrap:wrap" },
+        el("button", { klasse: "knopf", type: "button", text: "Weiter: Merkmale", onclick: () => oeffnen("merkmale") }),
+        el("button", { klasse: "knopf zweit", type: "button", text: "▶ Ausführen", onclick: ausfuehren }))
+      : el("p", { klasse: "hinweis fehler", text: "Mit diesen Daten lässt sich kein Boden aus der Maschine lernen; die beschreibenden Abläufe oben gehen trotzdem." }));
+    const n = e.ablaeufe.filter((x) => x.status === "moeglich").length;
+    fuss.append(el("span", { text: `Eingang: ${Object.keys(d.tabellen).length} Themen, ${r.anzahl} Ringe` }),
+      el("span", { text: `Ausgang Referenz: ${fh.gueltig ?? 0} Fenster · ${n} von ${e.ablaeufe.length} Abläufen möglich` }));
   },
 
   // ------------------------------------------------------------------ Merkmale (Select Columns)
