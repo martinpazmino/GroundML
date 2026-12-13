@@ -31,6 +31,10 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--ohne-ungepruefte", action="store_true", help="Bohrungen, die GroundModel als ungeprueft fuehrt, "
                    "nicht als Referenz")
     a.add_argument("--bootstrap", type=int, default=1000)
+    n = unter.add_parser("analyse", help="erster Schritt: Datenlage des Pakets und empfohlene Abläufe (ohne zu lernen)")
+    n.add_argument("paket", help="Ordner, ground-package.json oder ZIP")
+    n.add_argument("--halbbreite", type=float, default=5.0)
+    n.add_argument("--json", action="store_true", help="den ganzen Bericht als JSON ausgeben")
     p = unter.add_parser("paket-pruefen", help="Manifest und Dateien eines Pakets pruefen")
     p.add_argument("paket")
     d = unter.add_parser("demo", help="synthetisches Paket P00 schreiben und lernen")
@@ -48,6 +52,16 @@ def main(argv: list[str] | None = None) -> int:
         bericht = ausfuehren(args.paket, args.ziel, halbbreite=args.halbbreite,
                              ohne_ungepruefte=args.ohne_ungepruefte, bootstrap=args.bootstrap)
         _ausgabe(bericht)
+        return 0
+    if args.befehl == "analyse":
+        from .datenlage import pruefen, text
+        from .paket import lesen
+        p = lesen(args.paket)
+        if p.befunde:
+            print("✗ " + "\n✗ ".join(p.befunde))
+            return 1
+        b = pruefen(p, halbbreite=args.halbbreite)
+        print(json.dumps(b, ensure_ascii=False, indent=2) if args.json else text(b))
         return 0
     if args.befehl == "paket-pruefen":
         from .paket import lesen

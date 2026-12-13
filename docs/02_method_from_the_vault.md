@@ -15,6 +15,30 @@ decision log and the procedure plan (phases 0–11, decisions D0–D10). GroundM
 the borehole windows) for machine learning. This note lists what was learned there and where it lives in the code.
 The vault holds no project figures; neither does this note.
 
+## 0 First step: what the data allow (ML23)
+
+Before anything is learned, `groundml/datenlage.py` reads the package of GroundTunnel and counts what is there: rings
+with machine data, the unit of the Längsschnitt per ring, the borehole windows per half-width and class (windows and
+boreholes), the admissible features, the set-points, shift logs and events as evidence, downtime per ring. From that it
+rates each workflow of the procedure plan as *moeglich*, *eingeschraenkt* (with the limitation said) or
+*nicht_moeglich* (with what is missing), and names its research question, hypotheses, decision and the step of
+GroundML that runs it. `python -m groundml analyse <paket>` prints it; `lernen` runs it first (`bericht.datenlage`) and
+stops with the reasons when no classification is possible; the page shows it in the widget Ground-Paket.
+
+| Workflow | Question | Procedure plan | Needs (fixed before the results) |
+|---|---|---|---|
+| Effect sizes on the windows | RQ1 · H01, H02, H11 | Phase 6 · D6.1 A, D6.2 A | ≥ 2 classes with ≥ 2 valid windows; ≥ 3 per class for usable intervals |
+| Zones and change points along the drive | RQ1 · H04, H08 | Phase 6 · D6.1 B, D6.3 A | ≥ 20 rings with machine data, ≥ 2 units per ring; `abstand_grenze` for H04 |
+| Classification, leave-one-borehole-out | RQ2 · H09, H11 | Phase 7 · D7.1 A, D7.3 A | ≥ 3 boreholes, ≥ 2 classes each at ≥ 2 boreholes; below 10 windows only simple models; a class at one borehole is never predicted right |
+| Prediction per ring and agreement by distance | RQ2 · H12 | Phase 8 · steps 1–2 | RQ2; `abstand_bohrung` and the unit per ring for the curve |
+| Expected band and deviation check | RQ3 · H10 | Phase 8 · D8.1–D8.3 | RQ2; a class at ≥ 2 boreholes (band ≥ 5 rings); shift logs or events, else every deviation is "not checkable" |
+| Band after removing set-points | RQ1, RQ3 · H06 | Phase 8 · D8.1 B | set-points in the ring table |
+| Composition of the face | RQ2 | Phase 7 · D7.1 B | ≥ 2 `ortsbrust_anteil[...]` in the windows; RQ2 |
+| Downtime near transitions | Z5 · H05, H07 | Phase 9 · D9.1–D9.3 | downtime columns (GroundTunnel GT40); ≥ 10 rings with downtime for a test, else cases (D9.2 C); not yet a step of `lernen` |
+
+When the chosen half-width allows no classification but another does, the analysis names it; a half-width other than
+±5 m (D4.1) is a deviation to report.
+
 ## 1 The reference is the borehole window
 
 - A Bohrung is the only **observation** of the ground; between Bohrungen the Längsschnitt is an interpolation, a

@@ -62,11 +62,11 @@ const VERBINDUNGEN = [
   ["vorhersage", "twin", "Paket"], ["paket", "band", "Ringe"], ["band", "abweichung", "Band"],
   ["abweichung", "twin", "Prüfung"], ["zusammensetzung", "twin", "Anteile"],
 ];
-const SCHRITT_KNOTEN = { paket: ["paket"], referenz: ["merkmale"], kennwerte: ["kennwerte"],
+const SCHRITT_KNOTEN = { paket: ["paket"], datenlage: ["paket"], referenz: ["merkmale"], kennwerte: ["kennwerte"],
   bewertung: ["lda", "lr", "rf", "bewertung", "konfusion"], robustheit: ["robustheit"],
   vorhersage: ["vorhersage", "ringe", "abstand", "tabelle"], band: ["band", "abweichung"],
   zusammensetzung: ["zusammensetzung"], h09: ["h09"], ausgabe: ["twin"] };
-const SCHRITT_TEXT = { paket: "Paket lesen", referenz: "Referenz und Merkmale", kennwerte: "Kennzahlen je Klasse",
+const SCHRITT_TEXT = { paket: "Paket lesen", datenlage: "Datenlage und empfohlene Abläufe", referenz: "Referenz und Merkmale", kennwerte: "Kennzahlen je Klasse",
   bewertung: "Bewertung (leave-one-borehole-out)", robustheit: "Robustheit (NNDM, verschachtelt, Wichtigkeit)",
   vorhersage: "Vorhersage je Ring", band: "Erwartungsband und Abweichungsprüfung", zusammensetzung: "Zusammensetzung",
   h09: "Zufall gegen Bohrung (H09)", ausgabe: "Paket schreiben" };

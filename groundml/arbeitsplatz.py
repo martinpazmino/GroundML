@@ -30,6 +30,7 @@ import pandas as pd
 
 from . import WURZEL
 from . import bewertung as bw
+from . import datenlage as dl
 from . import lernen
 from . import paket as pk
 from . import tabellen as tb
@@ -268,6 +269,7 @@ class Arbeitsplatz:
             "fenster": zeilen, "klassen": list(ref.tabelle.domain.class_var.values), "hinweise": ref.hinweise,
             "spalten": tb.spalten_rollen(fenster, "bohrungsfenster", self.w),
             "ringe": {"anzahl": int(len(ringe)), "station_von": _zahl(st.min()), "station_bis": _zahl(st.max())},
+            "datenlage": dl.pruefen(p, self.w, halbbreite=halbbreite),
             "optionen": {"halbbreiten": HALBBREITEN, "alphas": ALPHAS, "bootstraps": BOOTSTRAPS,
                          "lerner": [{"id": k, "name": v} for k, v in LERNER.items()]},
         }

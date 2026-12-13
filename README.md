@@ -71,6 +71,7 @@ pip install -r requirements.txt -c constraints.txt    # Python 3.13; with anothe
 pip install -e .                                      # registers the add-on in Orange
 python -m groundml server                             # the page: http://127.0.0.1:8700 (the Beispielvortrieb on first start)
 python -m groundml demo --ordner /tmp/p00             # synthetic drive P00: package → learn → package
+python -m groundml analyse <paket von GroundTunnel>       # first step: what the package holds, which workflows it supports
 python -m groundml lernen <paket von GroundTunnel> --ziel <ordner>
 python -m Orange.canvas                               # category GroundML; Help → Example Workflows
 python -m pytest

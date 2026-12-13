@@ -21,6 +21,7 @@ from Orange.base import Model
 from . import __version__, paket as pk
 from . import band as bd
 from . import bewertung as bw
+from . import datenlage as dl
 from . import kennwerte as kw
 from . import robust as rb
 from . import tabellen as tb
@@ -29,7 +30,7 @@ from . import zusammensetzung as zs
 from .woerterbuch import Woerterbuch, standard
 
 ALPHA = 0.2
-SCHRITTE = ("paket", "referenz", "kennwerte", "bewertung", "robustheit", "vorhersage", "band", "zusammensetzung",
+SCHRITTE = ("paket", "datenlage", "referenz", "kennwerte", "bewertung", "robustheit", "vorhersage", "band", "zusammensetzung",
             "h09", "ausgabe")                                                   # fuer den Fortschritt (Seite)
 
 
@@ -115,6 +116,12 @@ def ausfuehren(quelle: Path | str, ziel: Path | str | None = None, *, halbbreite
     fenster, ringtab = paket.tabelle("bohrungsfenster"), paket.tabelle("ringtabelle")
     if fenster is None or ringtab is None:
         raise pk.PaketFehler("das Paket braucht die Themen bohrungsfenster und ringtabelle (Paket von GroundTunnel)")
+    melden("datenlage")                         # erster Schritt (ML23): was im Paket ist und welche Ablaeufe gehen
+    lage = dl.pruefen(paket, w, halbbreite=halbbreite)
+    if not lage["empfehlung"]["lernen_moeglich"]:
+        rq2 = next(a for a in lage["empfehlung"]["ablaeufe"] if a["id"] == "rq2_lobo")
+        raise pk.PaketFehler("mit diesen Daten keine Klassifikation (RQ2): " + "; ".join(rq2["gruende"])
+                             + ". Fehlt: " + "; ".join(rq2["fehlt"]) + ". Datenlage: python -m groundml analyse")
     melden("referenz")
     ref = tb.referenz(fenster, w, halbbreite=halbbreite, merkmale=merkmale, herkunft=paket.herkunft("ground-model"),
                       ohne_ungepruefte=ohne_ungepruefte)
@@ -140,6 +147,7 @@ def ausfuehren(quelle: Path | str, ziel: Path | str | None = None, *, halbbreite
                    "kennwerte": "Cliff's delta mit Bootstrap über Fenster; PELT, kleinster Abschnitt "
                                 f"{kw.MIN_ABSCHNITT} Ringe, Strafe {kw.STRAFE:g}·σ²·ln n"},
         "kennwerte": kennwerte,
+        "datenlage": lage,
     }
     bericht["lobo"] = lobo_je_fenster(ref.tabelle, bew)
     melden("robustheit")

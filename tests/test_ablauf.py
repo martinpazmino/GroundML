@@ -38,6 +38,7 @@ def test_bericht_traegt_die_lehren_des_vaults(ergebnis, p00):
     assert bericht["regeln"]["validierung"] == "leave-one-borehole-out"
     assert bericht["kette"] == ["ground-tunnel", "ground-model"] and bericht["ungeprueft"] == ["B3"]
     assert bericht["zufall_gegen_bohrung"]["schoenung"]["balanced_accuracy"] > 0          # H09
+    assert bericht["datenlage"]["empfehlung"]["lernen_moeglich"]                         # erster Schritt (ML23)
     k = bericht["konform"]
     assert k["soll"] == pytest.approx(0.8) and 0.6 <= k["abdeckung"] <= 1.0
     baender = {z["band"]: z for z in bericht["uebereinstimmung_nach_abstand"]}

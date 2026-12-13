@@ -52,7 +52,7 @@ def test_paket_ansicht_zeigt_fenster_mit_grund_und_rollen(ap):
 
 def test_lauf_meldet_schritte_und_liefert_alles_fuer_die_seite(ap, lauf):
     z = ap.lauf_zustand(lauf)
-    assert z["zustand"] == "fertig" and z["schritte"] == ["paket", "referenz", "kennwerte", "bewertung", "robustheit",
+    assert z["zustand"] == "fertig" and z["schritte"] == ["paket", "datenlage", "referenz", "kennwerte", "bewertung", "robustheit",
                                                        "vorhersage", "band", "zusammensetzung", "h09", "ausgabe"]
     e = ap.lauf_ergebnis(lauf)
     b = e["bericht"]
