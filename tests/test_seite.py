@@ -103,7 +103,7 @@ def test_api_von_ende_zu_ende(tmp_path):
     c = TestClient(app_bauen(tmp_path / "arbeit"))
     assert c.get("/gesund").json() == {"ok": True}
     info = c.get("/api/info").json()
-    assert info["app"] == "ground-ml" and info["woerterbuch"] == "ground-dict@0.4"
+    assert info["app"] == "ground-ml" and info["woerterbuch"] == "ground-dict@0.5"
     assert c.get("/api/pakete").json() == []
     p = c.post("/api/paket/demo").json()
     # dasselbe Paket als ZIP hochgeladen
