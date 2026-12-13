@@ -44,6 +44,7 @@ class Groesse:
     klasse: str                                     # beobachtung, interpretation, prognose, vorgabe
     rolle: str                                      # schluessel, antwort, sollwert, label, kontext, qualitaet
     klasse_thema: dict = field(default_factory=dict, hash=False, compare=False)
+    soll_ist: str | None = None                     # soll = Vorgabe des Fahrers, ist = gemessen (wo die TBM beides kennt)
 
     def klasse_in(self, thema: str | None) -> str:
         """Erkenntnisstufe in einem Thema: dieselbe Spalte kann im Bohrungsfenster Beobachtung und im Ring Prognose
@@ -59,7 +60,8 @@ class Woerterbuch:
         self.version: str = daten["version"]
         self._groessen = {g["id"]: Groesse(g["id"], g.get("name", g["id"]), tuple(g.get("themen", [])),
                                            g.get("typ", ""), g.get("einheit"), g.get("klasse", ""),
-                                           g.get("rolle", ""), dict(g.get("klasse_thema") or {}))
+                                           g.get("rolle", ""), dict(g.get("klasse_thema") or {}),
+                                           g.get("soll_ist"))
                           for g in daten["groessen"]}
 
     @property

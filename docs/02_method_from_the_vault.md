@@ -33,6 +33,9 @@ topic *Observation, Interpretation, Prediction*; H11.
 
 - A feature is a number with the dictionary role `antwort` (response) or `sollwert` (set-point); by default the
   normalised indices TPI, FPI, SE_rot, the penetration and the support pressure as a covariate (D5.1, D5.2, D7.2).
+- **Never a set-point in the narrow sense as a feature** (dictionary 0.6, `soll_ist = soll`: `vortriebsgeschwindigkeit_soll`,
+  `schneidraddrehzahl_soll`, `stuetzdruck_soll`): it is the operator's choice, not the ground. Set-points and the actual
+  values of the control variables (role `sollwert`) are the covariates of the normalised band (§6, H06; ML22).
 - **Never a key as a feature**: ring, station or time let a model learn the position instead of the ground (a
   position column as the top predictor is the sign of spatial leakage; Gunduz 2026).
 - **The class must be an observation in its Thema**: `ortsbrust_einheit` is an observation in `bohrungsfenster` and a
@@ -135,6 +138,12 @@ Phase 8 steps 3–4 of the procedure plan (D8.1–D8.3, H10; F09 §9.4, F13 §13
   persistence (P of staying outside, mean run length).
 - **Shift logs** come from GroundTunnel reduced to time, ring, station and activity (GroundTunnel GT26); shift, names
   and free text never (GDPR, § 87 BetrVG). Without shift logs no run is interpreted geologically.
+- **Machine events** (GroundTunnel GT34, table `ereignisse`: time, ring, class, code, never the text) are evidence too
+  (ML22): an event of class *maschine* in the window explains a run as machine (after the shift logs), events of
+  class *logistik*, *betrieb* or *sicherheit* as operation (after the shift logs' downtime). *unklassifiziert* and
+  *sonstiges* explain nothing. Events do not count for the coverage: a missing event is not a missing report.
+- **Covariates of the normalised band**: the support pressure and the cutterhead speed, and every other ring column of a
+  Größe with role `sollwert`, the set-points `*_soll` included (`band.sollwert_spalten`).
 
 On P00 (synthetic, the causes are known): tool wear before the tool change at ring 177 → machine; the 1.5 bar step of
 the support pressure at ring 347 → operation; the learning phase → operation; the rings in the gap of the shift logs →
