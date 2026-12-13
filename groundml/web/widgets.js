@@ -19,6 +19,11 @@ function fensterZeigen() {
     return;
   }
   const w = WIDGETS[k.id];
+  if (typeof w !== "function") {             // Skripte verschiedener Stände (alter Browser-Cache): neu laden hilft
+    haupt.append(leer(`Das Widget ${k.name} fehlt in den geladenen Skripten: die Seite neu laden (Strg+F5).`,
+      el("button", { klasse: "knopf", type: "button", text: "Neu laden", onclick: () => location.reload() })));
+    return;
+  }
   w(steuerung, haupt, fuss);
   if (!steuerung.childElementCount) steuerung.append(el("p", { klasse: "leise klein", text: "Keine Einstellungen." }));
 }
