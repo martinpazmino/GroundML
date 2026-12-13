@@ -3,9 +3,9 @@
   "project": "beispielvortrieb",
   "from": "ground-tunnel",
   "next": "ground-ml",
-  "dictionary": "ground-dict@0.7",
+  "dictionary": "ground-dict@0.8",
   "crs": "EPSG:25832",
-  "created": "2026-12-12T22:16:23Z",
+  "created": "2026-12-13T00:49:14Z",
   "files": [
     {
       "path": "tabellen/ringtabelle.parquet",
@@ -38,13 +38,13 @@
     {
       "path": "bericht.json",
       "type": "Bericht",
-      "sha256": "65cb71a8d54f4177a227b7c8b9b600c11f4dff446da1ba2604aa850cf6172812"
+      "sha256": "af03d7d9643bf78998c1894cbca499aed68912105bd914a3ade22438e00e69cb"
     }
   ],
   "inherits": [
     {
       "manifest": "geerbt/ground-model/ground-package.json",
-      "sha256": "eb08b377fc3c532961858f6bbd10857434897d3730b96feec5268f33f0aab415",
+      "sha256": "2996a0372de1a47f64155cf5ec36d1611dc7e50ef06c5e1b3384177e509ce6a0",
       "from": "ground-model"
     }
   ]

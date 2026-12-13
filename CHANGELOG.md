@@ -5,6 +5,9 @@
 - **Set-points never as features, machine events as evidence** (ML22, [docs/02 §2, §6](docs/02_method_from_the_vault.md)):
   Größen with `soll_ist = soll` are refused as features and used as covariates of the normalised band; events from
   the package (`tabellen/ereignisse.parquet`, GroundTunnel GT34) explain runs as machine or operation.
+- Data Dictionary 0.8.0 (copy from GroundTunnel): support pressure at the crown in the ring table
+  (`stuetzdruck_firste[...]`, set-point reached, covariate in the normed band like `stuetzdruck`; `stuetzdruck_band[...]`,
+  set-point `soll`, never a feature; `stuetzdruck_band_ausserhalb`, label).
 - Data Dictionary 0.7.0 (copy from GroundTunnel): downtime per ring in the ring table (`taetigkeit_dauer[...]`,
   `ereignis_dauer[...]`, role label; `schichtbericht_deckung`, role qualitaet), never features.
 
