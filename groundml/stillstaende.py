@@ -1,13 +1,15 @@
 """Nebenanalyse Z5: Stillstaende je Ring nahe den Uebergaengen des Laengsschnitts (H05, H07; ML24).
 
 Die Ringtabelle von GroundTunnel (GT40, Woerterbuch 0.7/0.8) traegt je Ring die Minuten je Taetigkeit aus den
-Schichtberichten (``taetigkeit_dauer[...]``) und je Ereignisklasse (``ereignis_dauer[...]``), dazu, ob der Ring in einem
-Schichtbericht steht (``schichtbericht_deckung``). GroundML vergleicht je Art die Ringe nahe einem Uebergang der Einheit
-des Laengsschnitts (``ortsbrust_einheit``) mit den Ringen in homogenen Zonen.
+Schichtberichten (``taetigkeit_dauer[...]``), je Ereignisklasse (``ereignis_dauer[...]``) und die Stillstandszeit aus
+dem Advance Report der Maschine (``maschinenbericht_stillstand``, GT42), dazu, ob der Ring in einem Schichtbericht
+(``schichtbericht_deckung``) oder einem Advance Report (``maschinenbericht_deckung``) steht. GroundML vergleicht je Art
+die Ringe nahe einem Uebergang der Einheit des Laengsschnitts (``ortsbrust_einheit``) mit den Ringen in homogenen Zonen.
 
 Regeln, die vor dem Ergebnis feststehen (Vault, Procedure Plan Phase 9):
-- Ein Ring ohne Deckung durch Schichtberichte ist fuer die Taetigkeiten «nicht berichtet», nie 0; ein Ring ohne Wert
-  einer Ereignisklasse ebenso. Nicht berichtete Ringe zaehlen weder nahe noch homogen.
+- Gedeckt ist ein Ring mit Schichtbericht oder Advance Report. Ein Ring ohne Deckung ist fuer die Taetigkeiten und den
+  Stillstand aus dem Advance Report «nicht berichtet», nie 0; ein Ring ohne Wert einer Art ebenso. Nicht berichtete
+  Ringe zaehlen weder nahe noch homogen.
 - Uebergang: die Einheit des Laengsschnitts wechselt zwischen zwei aufeinanderfolgenden Ringen (auch nach und von
   «gemischt»). Abstand in Ringen: 0 fuer die beiden Ringe an der Grenze.
 - Nahe heisst: Abstand < 5 Ringe (D9.3 A, Vorlauf von 5 Ringen); 10 Ringe als Empfindlichkeit (D9.3 B).
@@ -41,10 +43,11 @@ def arten(ringtab: pd.DataFrame) -> list[str]:
 
 
 def berichtet(ringtab: pd.DataFrame, spalte: str) -> np.ndarray:
-    """Je Ring: ist die Dauer dieser Art berichtet? Taetigkeiten nur mit Deckung durch Schichtberichte."""
+    """Je Ring: ist die Dauer dieser Art berichtet? Taetigkeiten und Stillstand aus dem Advance Report nur mit Deckung
+    durch einen Bericht (Schichtbericht oder Advance Report); Ereignisse, wenn ein Wert da ist."""
     ok = pd.to_numeric(ringtab[spalte], errors="coerce").notna().to_numpy().copy()
-    if spalte.startswith("taetigkeit_dauer") and "schichtbericht_deckung" in ringtab.columns:
-        ok = ok & (ringtab["schichtbericht_deckung"].map(_text) == "ja").to_numpy()
+    if not spalte.startswith("ereignis_dauer"):
+        ok = ok & dl.bericht_deckung(ringtab).to_numpy()
     return ok
 
 
@@ -118,7 +121,8 @@ def auswerten(ringtab: pd.DataFrame, *, fenster: int = FENSTER,
                       f"Empfindlichkeit < {empfindlichkeit} Ringe (D9.3 B)",
               "test": f"zyklische Verschiebung entlang der Trasse ab {dl.MIN_EREIGNISSE_TEST} Ringen mit Stillstand "
                       "einer Art (D9.2 A), sonst Fälle beschreiben (D9.2 C)",
-              "nicht_berichtet": "Ringe ohne Schichtbericht (Tätigkeiten) oder ohne Wert (Ereignisse) zählen nicht"}
+              "nicht_berichtet": ("Ringe ohne Schichtbericht und ohne Advance Report (Tätigkeiten, "
+                                  "Stillstand der Maschine) oder ohne Wert zählen nicht, nie als 0")}
     if not spalten_arten:
         return {"profil": PROFIL, "arten": {}, "regeln": regeln,
                 "hinweis": "keine Stillstände je Ring in der Ringtabelle (GroundTunnel GT40)"}, {}
@@ -134,8 +138,11 @@ def auswerten(ringtab: pd.DataFrame, *, fenster: int = FENSTER,
     bericht: dict = {"profil": PROFIL, "regeln": regeln, "ringe": int(len(r)), "uebergaenge": len(wechsel),
                      "ringe_nahe": int(nahe[fenster].sum()), "ringe_ohne_einheit": int((~mit_einheit).sum()),
                      "fenster": fenster, "empfindlichkeit": empfindlichkeit, "arten": {}, "hinweise": []}
-    if "schichtbericht_deckung" in r.columns:
-        bericht["schichtbericht_deckung"] = float((r["schichtbericht_deckung"].map(_text) == "ja").mean())
+    for c in dl.DECKUNG:
+        if c in r.columns:
+            bericht[c] = float((r[c].map(_text) == "ja").mean())
+    if any(c in r.columns for c in dl.DECKUNG):
+        bericht["bericht_deckung"] = float(dl.bericht_deckung(r).mean())
     if not wechsel:
         bericht["hinweise"].append("keine Übergänge im Längsschnitt: nichts nahe einer Grenze zu vergleichen")
     faelle: list[dict] = []

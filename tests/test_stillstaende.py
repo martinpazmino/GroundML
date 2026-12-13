@@ -80,3 +80,55 @@ def test_kurzfassung():
     assert z[0].startswith("Z5 Stillstände: 3 Übergänge") and any("p = " in x for x in z)
     assert any("(beschreibend)" in x for x in z)
     assert st.text({"arten": {}, "hinweis": "x"}) == ["Z5 Stillstände: x"]
+
+
+def test_advance_report_deckt_und_ist_eine_art():
+    """GT42: ohne Schichtberichte kommt der Stillstand je Ring aus dem Advance Report; gedeckt ist ein Ring mit
+    Schichtbericht oder Advance Report, ohne beides «nicht berichtet»."""
+    r = ringtabelle().drop(columns=["taetigkeit_dauer[wartung]"])
+    r["schichtbericht_deckung"] = "nein"
+    r["maschinenbericht_deckung"] = np.where(r["ring"] > 180, "nein", "ja")
+    masch = np.zeros(200)
+    masch[[49, 50, 99]] = 45.0
+    masch[r["ring"].to_numpy() > 180] = np.nan
+    r["maschinenbericht_stillstand"] = masch
+    b, _ = st.auswerten(r)
+    m = b["arten"]["maschinenbericht_stillstand"]
+    assert m["berichtet"] == 180 and m["nicht_berichtet"] == 20 and m["ringe_mit"] == 3
+    assert m["auswertung"] == "beschreibend" and m["vergleich"]["nahe"]["ringe_mit"] == 3
+    # Taetigkeiten zaehlen jetzt ueber den Advance Report als gedeckt (Werte bis Ring 190, Deckung bis 180)
+    assert b["arten"]["taetigkeit_dauer[stillstand]"]["berichtet"] == 180
+    assert b["bericht_deckung"] == 0.9 and b["schichtbericht_deckung"] == 0.0
+    # ein Wert ohne jede Deckung zaehlt nie, auch keine 0
+    r.loc[r["ring"] > 180, "maschinenbericht_stillstand"] = 0.0
+    assert st.auswerten(r)[0]["arten"]["maschinenbericht_stillstand"]["berichtet"] == 180
+    # aeltere Pakete ohne die neuen Spalten: wie bisher
+    alt = st.auswerten(ringtabelle())[0]
+    assert "maschinenbericht_stillstand" not in alt["arten"] and "maschinenbericht_deckung" not in alt
+
+
+
+class _Paket:
+    """Nur was datenlage.analysieren liest: eine Ringtabelle, sonst nichts."""
+    def __init__(self, ringe):
+        self.ringe, self.manifest = ringe, {"project": "p00", "files": []}
+
+    def tabelle(self, thema):
+        return self.ringe if thema == "ringtabelle" else None
+
+    def kette(self):
+        return ["ground-tunnel"]
+
+
+def test_datenlage_zaehlt_die_deckung_durch_berichte():
+    r = ringtabelle()
+    r["schichtbericht_deckung"] = "nein"                    # ohne jede Deckung: nur Ereignisse zaehlen
+    b = dl.analysieren(_Paket(r))["belege"]
+    assert b["bericht_deckung"] == 0 and b["ringe_mit_stillstand"] == 0
+    r["maschinenbericht_deckung"] = "ja"
+    r["maschinenbericht_stillstand"] = 0.0
+    b = dl.analysieren(_Paket(r))["belege"]
+    assert b["bericht_deckung"] == 1 and "maschinenbericht_stillstand" in b["stillstand_spalten"]
+    assert b["ringe_mit_stillstand"] == 15                  # 12 an den Grenzen und 3 Wartungen (bis Ring 190)
+    e = {a["id"]: a for a in dl.empfehlen({**dl.analysieren(_Paket(r)), "fenster": {}})["ablaeufe"]}
+    assert e["z5_stillstaende"]["status"] == dl.MOEGLICH

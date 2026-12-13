@@ -34,7 +34,7 @@ stops with the reasons when no classification is possible; the page shows it in 
 | Expected band and deviation check | RQ3 · H10 | Phase 8 · D8.1–D8.3 | RQ2; a class at ≥ 2 boreholes (band ≥ 5 rings); shift logs or events, else every deviation is "not checkable" |
 | Band after removing set-points | RQ1, RQ3 · H06 | Phase 8 · D8.1 B | set-points in the ring table |
 | Composition of the face | RQ2 | Phase 7 · D7.1 B | ≥ 2 `ortsbrust_anteil[...]` in the windows; RQ2 |
-| Downtime near transitions | Z5 · H05, H07 | Phase 9 · D9.1–D9.3 | downtime columns (GroundTunnel GT40); ≥ 10 rings with downtime of a kind for a test, else cases (D9.2 C); step `stillstaende` of `lernen` (§10) |
+| Downtime near transitions | Z5 · H05, H07 | Phase 9 · D9.1–D9.3 | downtime columns (GroundTunnel GT40, Advance Reports GT42) and report coverage; ≥ 10 rings with downtime of a kind for a test, else cases (D9.2 C); step `stillstaende` of `lernen` (§10) |
 
 When the chosen half-width allows no classification but another does, the analysis names it; a half-width other than
 ±5 m (D4.1) is a deviation to report.
@@ -214,13 +214,17 @@ request (`--ohne-ungepruefte`), so the effect of unreviewed logs can be shown.
 
 ## 10 Downtime near transitions (Z5, ML24)
 
-Phase 9 (D9.1–D9.3, H05, H07). The ring table of GroundTunnel (GT40, dictionary 0.7/0.8) carries per ring the minutes
-per activity from the shift logs (`taetigkeit_dauer[...]`), per event class (`ereignis_dauer[...]`) and whether the ring
-is covered by a shift log (`schichtbericht_deckung`). The step `stillstaende` of `lernen` compares, for each kind of
+Phase 9 (D9.1–D9.3, H05, H07). The ring table of GroundTunnel carries per ring the minutes per activity from the shift
+logs (`taetigkeit_dauer[...]`, GT40), per event class (`ereignis_dauer[...]`) and the standstill time from the
+machine's Advance Report (`maschinenbericht_stillstand`, GT42, dictionary 0.9), and whether the ring is covered by a
+shift log (`schichtbericht_deckung`) or an Advance Report (`maschinenbericht_deckung`). For the thesis drive there are
+no shift logs (decision of 2026-12-13): downtime comes from the Advance Reports. Older packages without the new
+columns work as before. The step `stillstaende` of `lernen` compares, for each kind of
 downtime on its own, the rings **near a transition** of the Längsschnitt with the rings **inside homogeneous zones**.
 
-- **Not reported is never 0.** A ring without shift-log coverage counts for no activity, even if a value is there; a
-  ring without a value of an event class counts for no event class. Such rings are neither near nor homogeneous.
+- **Not reported is never 0.** A ring is covered when it has a shift log **or** an Advance Report. A ring without
+  coverage counts for no activity and not for the machine standstill, even if a value is there; a ring without a
+  value of a kind counts for that kind (event classes need only a value). `datenlage` counts coverage the same way. Such rings are neither near nor homogeneous.
 - **Transition**: the unit of the Längsschnitt (`ortsbrust_einheit`) changes between two consecutive rings along the
   chainage, also to and from *gemischt*. Distance in rings, 0 for the two rings at the boundary
   (`uebergang_abstand_ringe` in `vorhersage.parquet`). `abstand_grenze`, when present, is reported per case and as a
