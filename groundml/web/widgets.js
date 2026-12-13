@@ -116,6 +116,18 @@ const WIDGETS = {
     haupt.append(el("div", { klasse: "kacheln" }, kachel(String(ref), "Fenster als Referenz", `±${a.halbbreite} m`),
       kachel(String(a.fenster.length - ref), "ausgeschlossen", "mit Grund"), kachel(String(a.klassen.length), "Klassen", a.klassen.join(", ")),
       kachel(String(a.ringe.anzahl), "Ringe", "der unsichere Teil")));
+    if (a.datenlage) {                                   // erster Schritt (ML23): welche Abläufe die Daten tragen
+      const e = a.datenlage.empfehlung;
+      const marke = { moeglich: ["ok", "✓ möglich"], eingeschraenkt: ["warn", "~ eingeschränkt"], nicht_moeglich: ["aus", "✗ nicht möglich"] };
+      haupt.append(el("h3", { text: "Datenlage: empfohlene Abläufe" }));
+      for (const h of e.hinweise) haupt.append(el("p", { klasse: "hinweis", text: h }));
+      haupt.append(el("ul", { klasse: "ablaeufe" }, ...e.ablaeufe.map((x) => el("li", {},
+        el("div", { klasse: "ablauf-kopf" }, el("span", { klasse: `chip ${marke[x.status][0]}`, text: marke[x.status][1] }),
+          el("strong", { text: x.name }), el("span", { klasse: "leise klein", text: x.frage })),
+        el("div", { klasse: "klein", text: x.gruende.join("; ") }),
+        x.fehlt.length ? el("div", { klasse: "klein", text: `Fehlt: ${x.fehlt.join("; ")}` }) : null,
+        el("div", { klasse: "leise klein", text: `${x.vorgehensplan} · ${x.schritt}` })))));
+    }
     haupt.append(el("h3", { text: "Bohrungsfenster" }));
     haupt.append(tabelle(["Bohrung", "Station", "Versatz", "gültige Ringe", "beobachtet", "Längsschnitt", "GroundModel", "Stand"],
       a.fenster.map((f) => ({ klasse: f.referenz ? "" : "", zellen: [f.bohrung_id, zahl(f.station, 1), zahl(f.versatz, 1), f.ringe_gueltig,

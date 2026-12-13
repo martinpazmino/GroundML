@@ -216,3 +216,8 @@ table.tabelle { border-collapse: collapse; width: 100%; font-size: 0.84rem; }
 .fuss { display: flex; justify-content: space-between; gap: 1rem; padding: 6px 14px; border-top: 1px solid var(--linie); font-size: 0.78rem;
   background: #0f1216; flex-wrap: wrap; }
 @media (prefers-reduced-motion: reduce) { .kreisel, .knoten.laeuft .kreis { animation: none; } }
+
+/* Datenlage: empfohlene Abläufe (ML23) */
+.ablaeufe { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 8px; }
+.ablaeufe li { border: 1px solid var(--linie); border-radius: 8px; padding: 8px 10px; background: var(--flaeche); display: grid; gap: 3px; }
+.ablauf-kopf { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

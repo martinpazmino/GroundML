@@ -2,6 +2,9 @@
 
 ## 0.6.0 – unreleased
 
+- **First step: data situation and recommended workflows** (ML23, [docs/02 §0](docs/02_method_from_the_vault.md)):
+  `python -m groundml analyse <paket>`; `lernen` starts with it and stops with reasons when no classification is
+  possible; the widget Ground-Paket lists the workflows of the procedure plan with their status.
 - **Set-points never as features, machine events as evidence** (ML22, [docs/02 §2, §6](docs/02_method_from_the_vault.md)):
   Größen with `soll_ist = soll` are refused as features and used as covariates of the normalised band; events from
   the package (`tabellen/ereignisse.parquet`, GroundTunnel GT34) explain runs as machine or operation.
