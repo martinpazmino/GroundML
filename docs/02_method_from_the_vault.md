@@ -224,7 +224,15 @@ downtime on its own, the rings **near a transition** of the Längsschnitt with t
 
 - **Not reported is never 0.** A ring is covered when it has a shift log **or** an Advance Report. A ring without
   coverage counts for no activity and not for the machine standstill, even if a value is there; a ring without a
-  value of a kind counts for that kind (event classes need only a value). `datenlage` counts coverage the same way. Such rings are neither near nor homogeneous.
+  value of a kind counts for that kind. Event classes count only where a report period of the events covers the
+  ring (`ereignis_deckung`, GroundTunnel GT46, dictionary 0.10; ML28): alarm reports often cover only part of a
+  drive, and a ring outside them has unknown events, not 0 min. `datenlage` counts coverage the same way. Such rings
+  are neither near nor homogeneous.
+- **Not testable without coverage near transitions** (ML28): when no reported ring of a kind lies near a transition,
+  that kind is *nicht prüfbar* (reason: *keine Ereignisdeckung nahe Grenzen* for events, *keine Berichtsdeckung nahe
+  Grenzen* for the others): no test, no p, and the values near stay empty instead of 0. `lernen` adds a hint;
+  `analyse` names the coverage shares of all rings and of the rings near transitions, and rates Z5 *not possible* when
+  no kind is testable.
 - **Transition**: the unit of the Längsschnitt (`ortsbrust_einheit`) changes between two consecutive rings along the
   chainage, also to and from *gemischt*. Distance in rings, 0 for the two rings at the boundary
   (`uebergang_abstand_ringe` in `vorhersage.parquet`). `abstand_grenze`, when present, is reported per case and as a

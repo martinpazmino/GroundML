@@ -2,6 +2,10 @@
 
 ## 0.6.0 – unreleased
 
+- **Event coverage in Z5** (ML28, Data Dictionary 0.10.0, GroundTunnel GT46, [docs/02 §10](docs/02_method_from_the_vault.md)):
+  event minutes count only on rings covered by a report period (`ereignis_deckung`); without a covered ring near a
+  transition a kind is *nicht prüfbar (keine Ereignisdeckung nahe Grenzen)* in `lernen` and `analyse`, without p and
+  without 0 values; `analyse` and the widget Datenlage show the coverage shares, also near transitions.
 - **Complete example** (ML27, GroundTunnel GT45, [docs/07](docs/07_example_drive.md)): the Beispielvortrieb is written
   again; every workflow of the data situation is possible and `lernen` ends without a hint (13 windows, shares per
   ring, Z5 with the permutation test). Tests check it stays so.
