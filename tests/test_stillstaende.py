@@ -132,3 +132,66 @@ def test_datenlage_zaehlt_die_deckung_durch_berichte():
     assert b["ringe_mit_stillstand"] == 15                  # 12 an den Grenzen und 3 Wartungen (bis Ring 190)
     e = {a["id"]: a for a in dl.empfehlen({**dl.analysieren(_Paket(r)), "fenster": {}})["ablaeufe"]}
     assert e["z5_stillstaende"]["status"] == dl.MOEGLICH
+
+
+def _mit_ereignissen(gedeckt) -> pd.DataFrame:
+    """Ereignisse wie GroundTunnel GT46 sie schreibt: nur Ringe in einem Berichtszeitraum gedeckt, dort Minuten (auch 0),
+    sonst leer. Haeufung an den Grenzen, damit ein falsches 0 ausserhalb einen Unterschied vortaeuschen koennte."""
+    r = ringtabelle()
+    gedeckt = np.asarray(gedeckt, dtype=bool)
+    ev = np.full(200, 0.0)
+    ev[[49, 50, 99, 100, 149, 150]] = 30.0
+    ev[[19, 29, 129]] = 10.0
+    r["ereignis_deckung"] = np.where(gedeckt, "ja", "nein")
+    r["ereignis_dauer[maschine]"] = np.where(gedeckt, ev, np.nan)
+    return r
+
+
+def test_ereignisse_nur_gedeckte_ringe_zaehlen():
+    """ML28: Berichte decken nur einen Teil der Ringe (hier 1–100). Ringe ausserhalb zaehlen weder nahe noch homogen;
+    auch eine 0 dort (altes Paket) zaehlt nicht."""
+    ring = np.arange(1, 201)
+    r = _mit_ereignissen(ring <= 100)
+    b, _ = st.auswerten(r)
+    a = b["arten"]["ereignis_dauer[maschine]"]
+    assert a["berichtet"] == 100 and a["nicht_berichtet"] == 100 and a["auswertung"] != st.NICHT_PRUEFBAR
+    v = a["vergleich"]
+    assert v["nahe"]["ringe"] == 15 and v["nahe"]["ringe_mit"] == 3        # Ringe 46–55 und 96–100
+    assert v["homogen"]["ringe"] == 85 and v["homogen"]["ringe_mit"] == 2
+    assert b["ereignis_deckung"] == 0.5 and b["deckung_nahe"]["ereignis"] == 15 / 30
+    r.loc[ring > 100, "ereignis_dauer[maschine]"] = 0.0                     # ungedeckt als 0: zaehlt trotzdem nicht
+    assert st.auswerten(r)[0]["arten"]["ereignis_dauer[maschine]"]["berichtet"] == 100
+    lage = dl.analysieren(_Paket(_mit_ereignissen(ring <= 100)))["belege"]
+    assert lage["ereignis_deckung"] == 0.5 and lage["deckung_nahe"]["ereignis"] == 0.5
+    assert lage["z5_arten"]["ereignis_dauer[maschine]"]["pruefbar"]
+    e = {x["id"]: x for x in dl.empfehlen({**dl.analysieren(_Paket(_mit_ereignissen(ring <= 100))),
+                                           "fenster": {}})["ablaeufe"]}
+    assert any("Ereignisberichte decken 50% der Ringe, 50% nahe Grenzen" in g for g in e["z5_stillstaende"]["gruende"])
+
+
+def test_ohne_ereignisdeckung_nahe_grenzen_nicht_pruefbar():
+    """ML28: kein Ring nahe einem Uebergang ist von einem Ereignisbericht gedeckt → nicht pruefbar: kein p, keine
+    Werte nahe (leer statt 0), in lernen und analyse gemeldet."""
+    ring = np.arange(1, 201)
+    r = _mit_ereignissen((ring >= 10) & (ring <= 40))
+    b, _ = st.auswerten(r)
+    a = b["arten"]["ereignis_dauer[maschine]"]
+    assert a["auswertung"] == st.NICHT_PRUEFBAR and a["grund"] == "keine Ereignisdeckung nahe Grenzen"
+    assert "test" not in a and a["berichtet"] == 31
+    assert a["vergleich"]["nahe"] == {"ringe": 0, "ringe_mit": None, "je_100_ringe": None, "minuten": None,
+                                      "minuten_je_ring": None}
+    assert a["vergleich"]["verhaeltnis"] is None and b["deckung_nahe"]["ereignis"] == 0
+    assert "Z5 Ereignisse: nicht prüfbar (keine Ereignisdeckung nahe Grenzen)" in b["hinweise"]
+    assert any("ereignis_dauer[maschine]: nicht prüfbar (keine Ereignisdeckung nahe Grenzen)" in z for z in st.text(b))
+    # die Taetigkeiten bleiben pruefbar
+    assert b["arten"]["taetigkeit_dauer[stillstand]"]["auswertung"] == "Test"
+    lage = dl.analysieren(_Paket(r))
+    assert not lage["belege"]["z5_arten"]["ereignis_dauer[maschine]"]["pruefbar"]
+    z5 = {x["id"]: x for x in dl.empfehlen({**lage, "fenster": {}})["ablaeufe"]}["z5_stillstaende"]
+    assert "Ereignisse: nicht prüfbar (keine Ereignisdeckung nahe Grenzen)" in z5["gruende"]
+    assert any("Ereignisberichte decken 16% der Ringe, 0% nahe Grenzen" in g for g in z5["gruende"])
+    assert z5["status"] == dl.MOEGLICH                       # wegen der Taetigkeiten
+    # nur Ereignisse, und keiner nahe gedeckt: Z5 nicht moeglich
+    nur = r.drop(columns=["taetigkeit_dauer[stillstand]", "taetigkeit_dauer[wartung]"])
+    z5 = {x["id"]: x for x in dl.empfehlen({**dl.analysieren(_Paket(nur)), "fenster": {}})["ablaeufe"]}["z5_stillstaende"]
+    assert z5["status"] == dl.NICHT and z5["fehlt"]
