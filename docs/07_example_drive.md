@@ -33,10 +33,12 @@ Its tables are the only data files the repository may hold: the house rule (ML7)
 
 | Widget | On the Beispielvortrieb |
 |---|---|
-| Ground-Paket | 48 Bohrungsfenster (16 Bohrungen × ±2/±5/±10 m); at ±5 m 12 valid: BK 1 in the learning phase, BK 5 and BK 12 too far off the axis, BK 7 with a layer boundary in the window; BK 7 is not reviewed in GroundModel |
+| Ground-Paket | 51 Bohrungsfenster (17 Bohrungen × ±2/±5/±10 m); at ±5 m 13 valid (Baenderton 3, Geschiebemergel 4, Sand 6): BK 1 in the learning phase, BK 5 and BK 12 too far off the axis, BK 7 with a layer boundary in the window; BK 7 is not reviewed in GroundModel |
+| Datenlage | every workflow ✓ possible at ±5 m (GroundTunnel GT45): 900 rings with machine data, every ring in a shift log, 19 rings with downtime, every event with a class |
 | Ground-Bewertung | LDA, LR and RF beat the majority and the Längsschnitt without the held-out Bohrung; the drawn Längsschnitt agrees at every Bohrung (not independent) |
 | Abweichungsprüfung | the tool wear before the tool change at ring 337 → machine; the pressure step at ring 580 → operation (the contribution of the set-point covers it, F09); the learning phase → operation; the Sandlinse (rings ~788–815) and the true boundaries behind the drawn ones → unexplained, consistent with geology |
-| Zusammensetzung | the shares (percent in the package, fractions here) do not beat the Längsschnitt without the Bohrung: no shares per ring, which is a result |
+| Zusammensetzung | the Random Forest beats the Längsschnitt without the Bohrung (MAE of the shares; percent in the package, fractions here): shares per ring |
+| Stillstände (Z5) | downtime of the shift logs in 14 rings: the circular-shift test runs (more downtime near a change of soil, as invented); the other kinds stay cases |
 
 The figures are those of invented data: they show what the methods do with known causes, never how well they work
 on a real drive.
