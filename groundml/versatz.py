@@ -61,6 +61,10 @@ def moeglich(fenster: pd.DataFrame) -> str | None:
     return None
 
 
+ORTSBRUST_GRUENDE = r"kein Boden an der Ortsbrust|erfasst nur"   # Ausschlussgruende von GroundTunnel (Geologie)
+NICHT_BODEN = {"unter Endteufe"}
+
+
 def mit_grenze(fenster: pd.DataFrame, grenze: float | None) -> pd.DataFrame:
     """Fenster mit dem Ausschluss fuer die Grenze L: die Gruende ohne Versatz plus |Versatz| > L (unbekannter Versatz
     schliesst nicht aus, wie in GroundTunnel)."""
@@ -118,14 +122,17 @@ def referenz_erweitert(fenster, w, *, halbbreite, merkmale, lerner, gitter, boot
         z.update({"fenster": len(tab), "bohrungen": int(len(np.unique(tab.get_column(tb.GRUPPE)))),
                   "klassen": _klassen(tab)})
         z["lernbare_klassen"] = [c for c, k in z["klassen"].items() if k["bohrungen"] >= 2]
-        if len(tab.domain.class_var.values) < 2 or z["bohrungen"] < 3:
-            out.append({**z, "fehler": "weniger als zwei Klassen oder drei Bohrungen"})
+        if len(z["lernbare_klassen"]) < 2 or z["bohrungen"] < 3:
+            # eine Klasse an nur einer Bohrung ist im leave-one-borehole-out nie lernbar: mit weniger als zwei
+            # lernbaren Klassen misst die Bewertung nichts
+            out.append({**z, "fehler": "weniger als zwei lernbare Klassen (an ≥ 2 Bohrungen) oder drei Bohrungen"})
             continue
         bew = bw.bewerten(tab, lerner, bohrungen=ref.bohrungen, bootstrap=bootstrap, seed=seed)
         z["bewertung"] = [_zeile(e) for e in bew.ergebnisse]
         z["huerde"] = max((e.metriken["balanced_accuracy"] for e in bew.ergebnisse if e.baseline and e.unabhaengig),
                           default=None)
         z["gewaehlt"] = bew.gewaehlt
+        z["hinweise"] = list(bew.hinweise)
         z["_bew"], z["_tab"] = bew, tab
         out.append(z)
     return out
@@ -163,7 +170,7 @@ def lernen_weiter(fenster, w, *, halbbreite, merkmale, lerner, gitter, bootstrap
              "lernbohrungen_max": int(len(set(gruppen[lern])))}
         vorh = {n: np.full(len(tab), -1) for n in alle}
         proba = {n: np.zeros((len(tab), k)) for n in alle}
-        uebersprungen = 0
+        uebersprungen, fehler = 0, {}
         for g in test_bohrungen:
             ti = np.flatnonzero(test & (gruppen == g))
             li = np.flatnonzero(lern & (gruppen != g))
@@ -171,12 +178,22 @@ def lernen_weiter(fenster, w, *, halbbreite, merkmale, lerner, gitter, bootstrap
                 uebersprungen += 1
                 continue
             for n, lr in alle.items():
-                werte, p = _vorhersagen(lr, tab[li], tab[ti])
+                if n in fehler:
+                    continue
+                try:
+                    werte, p = _vorhersagen(lr, tab[li], tab[ti])
+                except Exception as e:          # ein Lerner, der in einem Fold nicht lernt, wird nicht bewertet
+                    fehler[n] = f"{type(e).__name__}: {str(e)[:120]}"
+                    continue
                 vorh[n][ti], proba[n][ti] = werte, p
         maske = test & (vorh[bw.MEHRHEIT] >= 0)
         z["folds_ohne_lerndaten"] = uebersprungen
         z["bewertung"] = []
+        if fehler:
+            z["nicht_bewertet"] = fehler
         for n in alle:
+            if n in fehler:
+                continue
             m = bw._metriken(wahr[maske], vorh[n][maske], proba[n][maske], k)
             iv, _ = bw._bootstrap(wahr[maske], vorh[n][maske], proba[n][maske], gruppen[maske], k, bootstrap, seed)
             z["bewertung"].append({"modell": n, "baseline": n == bw.MEHRHEIT,
@@ -226,6 +243,13 @@ def paare(fenster: pd.DataFrame, *, halbbreite: float, bootstrap: int, seed: int
     f = fenster[np.isclose(pd.to_numeric(fenster["halbbreite"], errors="coerce"), halbbreite)]
     f = f.drop_duplicates(tb.GRUPPE)
     f = f[f[tb.KLASSE].map(_text) != ""]
+    # nur Bohrungen, die die Ortsbrust beschreiben: dieselben Gruende wie in GroundTunnel (kein Boden an der
+    # Ortsbrust, Bohrung erfasst zu wenig der Ortsbrust); "unter Endteufe" ist keine Einheit
+    ohne_ortsbrust = f[tb.KLASSE].map(_text).isin(NICHT_BODEN)
+    if SPALTE in f:
+        ohne_ortsbrust |= f[SPALTE].map(_text).str.contains(ORTSBRUST_GRUENDE, regex=True)
+    weggelassen = int(ohne_ortsbrust.sum())
+    f = f[~ohne_ortsbrust]
     s = pd.to_numeric(f["station"], errors="coerce").to_numpy(float)
     v = pd.to_numeric(f["versatz"], errors="coerce").to_numpy(float) if "versatz" in f else np.full(len(f), np.nan)
     e = f[tb.KLASSE].map(_text).to_numpy()
@@ -258,8 +282,10 @@ def paare(fenster: pd.DataFrame, *, halbbreite: float, bootstrap: int, seed: int
         werte = np.array([x for x in werte if np.isfinite(x)])
         return (float(np.percentile(werte, 2.5)), float(np.percentile(werte, 97.5))) if len(werte) else (None, None)
 
-    out = {"bohrungen": n, "paare": int(len(d)), "paare_nur_station": int(nur_station.sum()),
-           "regel": "Abstand √(Δs² + Δv²); ohne bekannten Versatz nur Δs; Bootstrap über Bohrungen", "baender": []}
+    out = {"bohrungen": n, "ohne_ortsbrust": weggelassen, "paare": int(len(d)),
+           "paare_nur_station": int(nur_station.sum()),
+           "regel": "Abstand √(Δs² + Δv²); ohne bekannten Versatz nur Δs; nur Bohrungen, die die Ortsbrust "
+                    "beschreiben; Bootstrap über Bohrungen", "baender": []}
     for b in namen:
         m = band == b
         if not m.any():
@@ -311,6 +337,10 @@ def studie(fenster: pd.DataFrame, w: Woerterbuch | None = None, *, halbbreite: f
             "a_referenz_erweitert": a, "b_lernen_weiter": b, "c_treffer_je_band": c, "d_paare": d}
 
 
+def _zahl(x) -> str:
+    return f"{x:.2f}" if x is not None and np.isfinite(x) else "–"
+
+
 def text(bericht: dict) -> list[str]:
     """Kurzfassung fuer die Kommandozeile."""
     if not bericht.get("moeglich"):
@@ -320,10 +350,13 @@ def text(bericht: dict) -> list[str]:
         if "fehler" in z:
             zeilen.append(f"   {z['name']:>12}: {z['fehler']}")
             continue
-        beste = max((r for r in z["bewertung"] if not r["baseline"]), key=lambda r: r["balanced_accuracy"])
+        beste = max((r for r in z["bewertung"] if not r["baseline"]), key=lambda r: r["balanced_accuracy"],
+                    default=None)
+        modell = (f"bestes Modell {beste['balanced_accuracy']:.2f} [{_zahl(beste['lo'])}, {_zahl(beste['hi'])}]"
+                  if beste else "kein Modell bewertbar")
         zeilen.append(f"   {z['name']:>12}: {z['fenster']} Fenster, {z['bohrungen']} Bohrungen, "
-                      f"{len(z['lernbare_klassen'])} lernbare Klassen; bestes Modell {beste['balanced_accuracy']:.2f} "
-                      f"[{beste['lo']:.2f}, {beste['hi']:.2f}], Hürde {z['huerde']:.2f}, gewählt: {z['gewaehlt']}")
+                      f"{len(z['lernbare_klassen'])} lernbare Klassen; {modell}, Hürde {z['huerde']:.2f}, "
+                      f"gewählt: {z['gewaehlt']}")
     b = bericht["b_lernen_weiter"]
     if "fehler" in b:
         zeilen.append(f"b) {b['fehler']}")
@@ -334,10 +367,12 @@ def text(bericht: dict) -> list[str]:
                       + ", ".join(f"{h['modell']} {h['balanced_accuracy']:.2f}" for h in b["huerden"]))
         for z in b["grenzen"]:
             zeilen.append(f"   lernen {z['name']:>12}: " + ", ".join(
-                f"{r['modell'].split(' (')[0]} {r['balanced_accuracy']:.2f}" for r in z["bewertung"]))
+                f"{r['modell'].split(' (')[0]} {r['balanced_accuracy']:.2f}" for r in z["bewertung"])
+                + (f"; nicht bewertet: {', '.join(z['nicht_bewertet'])}" if z.get("nicht_bewertet") else ""))
     d = bericht["d_paare"]
     if "fehler" not in d:
-        zeilen.append(f"d) gleiche Einheit zweier Bohrungen nach Abstand ({d['bohrungen']} Bohrungen):")
+        zeilen.append(f"d) gleiche Einheit zweier Bohrungen nach Abstand ({d['bohrungen']} Bohrungen, "
+                      f"{d.get('ohne_ortsbrust', 0)} ohne Ortsbrust weggelassen):")
         for z in d["baender"]:
             iv = f" [{z['lo']:.2f}, {z['hi']:.2f}]" if z["lo"] is not None else ""
             zeilen.append(f"   {z['band']:>10}: {z['gleich']:.2f}{iv} aus {z['paare']} Paaren")

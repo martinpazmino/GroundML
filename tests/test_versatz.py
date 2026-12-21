@@ -118,3 +118,40 @@ def test_permutation_findet_eine_starke_wirkung_an_vielen_uebergaengen():
     x[nahe] += 6
     t = ht.permutationstest(x, nahe)
     assert t["unterschied"] > 4 and t["p"] < 0.01
+
+
+def test_lerner_ohne_zweite_klasse_im_fold_wird_nicht_bewertet(referenz):
+    """Liegt eine Klasse an nur einer Bohrung, hat ihr Fold eine Klasse im Lernteil: die logistische Regression lernt
+    dort nicht, Orange laesst ihre Vorhersagen leer. Sie darf nicht mit Zufallswerten bewertet werden."""
+    from Orange.classification import LogisticRegressionLearner
+    t = referenz.tabelle
+    y, g = t.Y.astype(int), t.get_column(tb.GRUPPE)
+    erste = [np.flatnonzero(g == b)[0] for b in np.unique(g)]
+    klasse_a = [i for i in erste if y[i] == y[erste[0]]][:2]
+    klasse_b = [i for i in erste if y[i] != y[erste[0]]][:1]
+    klein = t[np.array(klasse_a + klasse_b)]
+    bew = bw.bewerten(klein, {"LR": LogisticRegressionLearner()}, bohrungen=referenz.bohrungen, bootstrap=20)
+    assert "LR" not in [e.name for e in bew.ergebnisse]
+    assert any(h.startswith("LR: im leave-one-borehole-out nicht lernbar") for h in bew.hinweise)
+    for e in bew.ergebnisse:
+        assert 0.0 <= e.metriken["balanced_accuracy"] <= 1.0
+
+
+def test_paare_nur_mit_beschriebener_ortsbrust(fenster):
+    """d) Zwei Bohrungen, die beide ueber der Ortsbrust enden, stimmen nicht ueberein: "unter Endteufe" ist keine
+    Einheit, und eine Bohrung, die zu wenig der Ortsbrust erfasst, faellt wie in GroundTunnel heraus."""
+    f = fenster.copy()
+    ids = f[tb.GRUPPE].drop_duplicates().tolist()
+    f.loc[f[tb.GRUPPE] == ids[0], tb.KLASSE] = "unter Endteufe"
+    f.loc[f[tb.GRUPPE] == ids[1], vs.SPALTE] = "Bohrung erfasst nur 40 % der Ortsbrust"
+    alle = vs.paare(fenster, halbbreite=5.0, bootstrap=20, seed=0)
+    ohne = vs.paare(f, halbbreite=5.0, bootstrap=20, seed=0)
+    assert ohne["ohne_ortsbrust"] == alle["ohne_ortsbrust"] + 2
+    assert ohne["bohrungen"] == alle["bohrungen"] - 2
+
+
+def test_grenze_mit_einer_lernbaren_klasse_wird_nicht_bewertet(fenster):
+    """a) Mit weniger als zwei Klassen an je zwei Bohrungen misst leave-one-borehole-out nichts."""
+    a = vs.referenz_erweitert(fenster, None, halbbreite=5.0, merkmale=None, lerner=_lda(), gitter=(0.5,),
+                              bootstrap=20, seed=0, melden=lambda x: None)
+    assert "bewertung" not in a[0] and "fehler" in a[0]

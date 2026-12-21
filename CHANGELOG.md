@@ -9,7 +9,12 @@
   - third hurdle *Baseline: lineare Interpolation ohne diese Bohrung* from `interpolation_einheit`;
   - `lernen` reports the holding of the support pressure near transitions (`stuetzdruck_haltung`);
   - P00 and the Beispielvortrieb carry the new columns; docs name where the baselines come from and the core set of
-    at most seven parameters.
+    at most seven parameters;
+  - a learner that fails in a leave-one-borehole-out fold (only one class in the learning part, when a class lies at a
+    single Bohrung) is no longer scored: Orange leaves its predictions unfilled, and `bewerten` read them as classes.
+    It is left out with a hint (`bewerten`) or listed under `nicht_bewertet` (offset study, part b).
+  - offset study: part a evaluates a limit only with two learnable classes (each at ≥ 2 Bohrungen); part d uses only
+    Bohrungen that describe the face (two Bohrungen ending above the face counted as "the same unit" before).
 - **Event coverage in Z5** (ML28, Data Dictionary 0.10.0, GroundTunnel GT46, [docs/02 §10](docs/02_method_from_the_vault.md)):
   event minutes count only on rings covered by a report period (`ereignis_deckung`); without a covered ring near a
   transition a kind is *nicht prüfbar (keine Ereignisdeckung nahe Grenzen)* in `lernen` and `analyse`, without p and

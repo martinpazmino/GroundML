@@ -218,7 +218,14 @@ def bewerten(tab: Table, lerner: dict | None = None, *, gruppe: str = GRUPPE, ba
     if len(np.unique(gruppen)) < 5:
         hinweise.append(f"nur {len(np.unique(gruppen))} Bohrungen: Intervalle sehr breit, Ergebnis beschreibend")
     ergebnisse = []
+    # Orange faengt den Fehler eines Lerners in einem Fold ab (z. B. nur eine Klasse im Lernteil, wenn eine Klasse an
+    # einer einzigen Bohrung liegt) und laesst seine Vorhersagen ungefuellt: solche Lerner werden nicht bewertet.
+    fehler = list(getattr(res, "failed", None) or [False] * len(alle))
     for i, name in enumerate(alle):
+        if fehler[i]:
+            hinweise.append(f"{name}: im leave-one-borehole-out nicht lernbar ({type(fehler[i]).__name__}: "
+                            f"{str(fehler[i])[:120]}), nicht bewertet")
+            continue
         vorh = res.predicted[i].astype(int)
         proba = res.probabilities[i]
         iv, se = _bootstrap(wahr, vorh, proba, gruppen, k, bootstrap, seed)

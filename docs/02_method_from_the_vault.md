@@ -271,10 +271,10 @@ rules fixed in [`versatz`](../groundml/versatz.py) before any result:
 
 | Part | What | Why |
 |---|---|---|
-| a) reference widened | per limit L ∈ {10, 15, 20, 25, 30, 40, 50, 75, 100 m, none} the reference anew, the same evaluation as `lernen` | how many windows, Bohrungen and learnable classes (≥ 2 Bohrungen) each limit gives; the test set changes with L, so the balanced accuracy is not comparable between limits |
+| a) reference widened | per limit L ∈ {10, 15, 20, 25, 30, 40, 50, 75, 100 m, none} the reference anew, the same evaluation as `lernen`; a limit with fewer than two learnable classes is not evaluated | how many windows, Bohrungen and learnable classes (≥ 2 Bohrungen) each limit gives; the test set changes with L, so the balanced accuracy is not comparable between limits |
 | b) learn wider, test fixed | test set = windows with \|offset\| ≤ 25 m; learning part of each fold = windows with \|offset\| ≤ L without the held-out Bohrung | the only comparison across limits on the same test set: does a far Bohrung help the model learn? |
 | c) correct per offset band | share correct per band 0–10, 10–25, 25–50, 50–100, > 100 m (run without limit) | are windows of far Bohrungen predicted worse? |
-| d) geology alone | share of Bohrung pairs with the same unit at the face by separation √(Δs² + Δv²), overall and per class, bootstrap over Bohrungen | a limit justified by how homogeneous the layers are, without machine data (some layers may be more homogeneous than others) |
+| d) geology alone | share of Bohrung pairs with the same unit at the face by separation √(Δs² + Δv²), overall and per class, bootstrap over Bohrungen; only Bohrungen that describe the face (not *kein Boden an der Ortsbrust*, not *Bohrung erfasst nur … % der Ortsbrust*; *unter Endteufe* is no unit) | a limit justified by how homogeneous the layers are, without machine data (some layers may be more homogeneous than others) |
 
 The study chooses nothing. If it changes the limit, the change is decided and logged before the final run, from d)
 and the counts of a), never from the balanced accuracy of a) or b).
