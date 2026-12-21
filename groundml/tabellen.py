@@ -28,7 +28,9 @@ KLASSE = "ortsbrust_einheit"
 GRUPPE = "bohrung_id"
 BASELINE = "laengsschnitt_einheit"                       # im Bohrungsfenster; im Ring heisst die Prognose KLASSE
 EIGENE_METAS = {"bohrung_geprueft"}                      # von GroundML angefuegt (Pruefstand aus GroundModel)
-DISKRETE_METAS = {GRUPPE, BASELINE, "naechste_bohrung", "geo_quelle", "anlaufphase", "fenster_id", "bohrung_geprueft"}
+INTERPOLATION = "interpolation_einheit"                  # GroundTunnel GT47: linear zwischen den Nachbarn ohne die Bohrung
+DISKRETE_METAS = {GRUPPE, BASELINE, INTERPOLATION, "naechste_bohrung", "geo_quelle", "anlaufphase", "fenster_id",
+                  "bohrung_geprueft"}
 # Normierte Kennzahlen (Vault: Procedure Plan D5.1, D7.2: 3–5 Indizes) und der Stuetzdruck als Kovariate (D5.2)
 STANDARD_MERKMALE = ("tpi_median", "fpi_median", "se_rot_median", "penetration_median", "stuetzdruck_median")
 HALBBREITE = 5.0                                        # primaeres Fenster ±5 m (D4.1)
@@ -173,7 +175,7 @@ def zu_orange(df: pd.DataFrame, r: Rollen, thema: str, w: Woerterbuch | None = N
     for c in r.metas:
         if c in DISKRETE_METAS:
             werte = sorted({t for t in map(_text, df[c]) if t})
-            if c == BASELINE and klassenvar is not None:
+            if c in (BASELINE, INTERPOLATION) and klassenvar is not None:
                 werte = list(klassenvar.values) + [x for x in werte if x not in klassenvar.values]
             v = DiscreteVariable(c, values=tuple(werte))
         elif pd.api.types.is_numeric_dtype(df[c]):

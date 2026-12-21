@@ -78,11 +78,19 @@ Code: [`tabellen.rollen`](../groundml/tabellen.py) raises `LeckageFehler`. Vault
 - **Leave-one-borehole-out** is the main design (D7.3 A): each window is left out once and predicted by a model that
   never saw its Bohrung. Random splits only to show how much they flatter (H09; Gunduz 2026: R² 0.87 random vs. 0.31
   blocked; Roberts 2017). On P00 random ring splits flatter the balanced accuracy by about 0.17.
-- **Mandatory baselines** (D7.2): the majority class and the Längsschnitt. The Längsschnitt is drawn through the same
+- **Mandatory baselines** (D7.2): the majority class and the Längsschnitt. Where they come from: they are a choice of
+  this method (Vault D7.2), not taken from one paper. The majority class is the usual sanity check of any classifier
+  (a model that cannot beat it learned nothing); the Längsschnitt follows from RQ2, which asks whether the machine
+  adds anything to the ground model the planners already have. The Längsschnitt is drawn through the same
   Bohrungen, so at a Bohrung it agrees almost by construction (the caveat of H12). The fair baseline is the
-  **Längsschnitt without the held-out Bohrung**: the observed unit of the nearest other Bohrung along the station,
-  which is what an interpolation between Bohrungen gives. The section as drawn is reported but marked as not
-  independent and is not a hurdle (ML3).
+  **Längsschnitt without the held-out Bohrung**: the observed unit of the nearest other Bohrung along the station
+  (it may also be a Bohrung whose own window was excluded, e.g. for its offset: the section is drawn from all). The
+  section as drawn is reported but marked as not independent and is not a hurdle (ML3).
+- **Third hurdle, the planner's interpolation** (ML29, GroundTunnel GT47): the layers **interpolated linearly between
+  the two neighbouring Bohrungen without the held-out one** (neighbours within the offset limit; at the edge the one
+  neighbour continues horizontally), then the face-area weighting and the 75 % rule. This is how a static
+  calculation or a drawn section interpolates between two Bohrungen (midterm 2026-12-16: compare own interpolation,
+  static calculation and sensor data). Used only when the package has `interpolation_einheit`; otherwise a hint.
 - **Metrics** (D7.5, F11): balanced accuracy and macro-F1 as the main measures, Cohen's κ, the Brier score for
   calibration, recall per class; each with a 95 % bootstrap interval **over Bohrungen** (Decision Log 2026-11-06:
   definition of "level of confidence").
@@ -129,7 +137,10 @@ Code: [`vertrauen`](../groundml/vertrauen.py), [`lernen.je_ring`](../groundml/le
 
 Window ±5 m, exclusions, features, leave-one-borehole-out, hurdle, one-SE rule, α = 0.2, the 95 % quantile, the band
 P10–P90 with 80 % coverage, k = 3 and ±2 rings, the PELT penalty f = 25 and the composition hurdle are fixed in code
-before a project is run (D0.4); exploration is allowed but labelled. Every run is reproducible from the
+before a project is run (D0.4); exploration is allowed but labelled. The **offset limit** of the reference (25 m) is
+fixed before the final run as well: the offset study (§11) shows what another limit changes, but the limit is never
+chosen by test performance, and once the borehole approach is frozen the evaluation is run once and not changed
+again (midterm 2026-12-16, Decision Log). Every run is reproducible from the
 package (same seed, same report; tested).
 
 ## 6 Expected band and deviation check (M5)
@@ -249,6 +260,55 @@ downtime on its own, the rings **near a transition** of the Längsschnitt with t
   those of the Längsschnitt (a prediction), not observed ones.
 
 Code: [`stillstaende`](../groundml/stillstaende.py).
+
+## 11 Offset study (ML29)
+
+The limit of 25 m for the lateral offset of a Bohrung comes from one source, stated there as a criterion without a
+derivation (El-Kelesh et al. 2025a: Cairo Metro Line 3, two slurry TBMs, 16 data points). The supervisors asked at
+the midterm to test it with the data instead: a Bohrung further away may still be better than no information.
+`python -m groundml versatz <paket>` (needs `ausschluss_ohne_versatz` from GroundTunnel GT47) runs four parts, with
+rules fixed in [`versatz`](../groundml/versatz.py) before any result:
+
+| Part | What | Why |
+|---|---|---|
+| a) reference widened | per limit L ∈ {10, 15, 20, 25, 30, 40, 50, 75, 100 m, none} the reference anew, the same evaluation as `lernen` | how many windows, Bohrungen and learnable classes (≥ 2 Bohrungen) each limit gives; the test set changes with L, so the balanced accuracy is not comparable between limits |
+| b) learn wider, test fixed | test set = windows with \|offset\| ≤ 25 m; learning part of each fold = windows with \|offset\| ≤ L without the held-out Bohrung | the only comparison across limits on the same test set: does a far Bohrung help the model learn? |
+| c) correct per offset band | share correct per band 0–10, 10–25, 25–50, 50–100, > 100 m (run without limit) | are windows of far Bohrungen predicted worse? |
+| d) geology alone | share of Bohrung pairs with the same unit at the face by separation √(Δs² + Δv²), overall and per class, bootstrap over Bohrungen | a limit justified by how homogeneous the layers are, without machine data (some layers may be more homogeneous than others) |
+
+The study chooses nothing. If it changes the limit, the change is decided and logged before the final run, from d)
+and the counts of a), never from the balanced accuracy of a) or b).
+
+## 12 Holding the support pressure (ML29, H14)
+
+If the operator cannot hold the set face pressure, the ground probably differs from the prediction (midterm,
+2026-12-16). GroundTunnel GT47 writes per ring the share of boring records more than a tolerance (default 0.1 bar)
+off the set value (`stuetzdruck_haltung[soll]`) and off the ring's own median (`stuetzdruck_haltung[median]`, the
+fluctuation, measurable without a set value), and the deviation from the set value at the crown. `lernen` compares
+rings near transitions of the Längsschnitt (< 5 rings, sensitivity 10) with homogeneous rings by the difference of
+medians, with the same cyclic-shift permutation test as Z5 (one-sided: worse held near), and gives the median per
+unit (`bericht["stuetzdruck_haltung"]`). The quantities are labels, never features. Caveat, seen on P00: with few
+transitions neighbouring shifts still overlap the zones, so p rarely falls below 0.05 even for a clear difference;
+the medians are reported next to p.
+
+Code: [`haltung`](../groundml/haltung.py).
+
+## 13 The core parameter set
+
+The supervisors asked for at most six or seven clearly visible parameters instead of twelve or more. The core set:
+
+| Parameter | Role | Why |
+|---|---|---|
+| advance rate (`vortriebsgeschwindigkeit`) | operator control | what the operator chose; context, never a feature |
+| cutterhead speed (`schneidraddrehzahl`) | operator control | as above; it is divided out in the penetration |
+| penetration (mm/rev) | ground response | advance rate per revolution, the operator's speed choice divided out |
+| torque → TPI, SE_rot | ground response | torque per penetration and rotational specific energy, normalised by the operator's control |
+| thrust → FPI | ground response | thrust per penetration |
+| crown support pressure, normalised by smin | set point and response | the pressure the planners set (min/max) and how it was kept; the holding (§12) |
+| clogging indicator | ground response | only where the machine records it (data to come) |
+
+The features of the reference stay `STANDARD_MERKMALE` (TPI, FPI, SE_rot, penetration, crown pressure); the other
+quantities are reported, not learned. Advance rate and cutterhead speed are operator controls, not set points.
 
 ## Sources (vault literature notes)
 

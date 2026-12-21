@@ -29,6 +29,7 @@ from . import stillstaende as st
 from . import tabellen as tb
 from . import vertrauen as vt
 from . import zusammensetzung as zs
+from . import haltung as ht
 from .woerterbuch import Woerterbuch, standard
 
 ALPHA = 0.2
@@ -141,7 +142,8 @@ def ausfuehren(quelle: Path | str, ziel: Path | str | None = None, *, halbbreite
         "klassen": bew.klassen, "fenster": len(ref.tabelle), "bohrungen": int(len(np.unique(bew.gruppen))),
         "ausgeschlossen": ref.ausgeschlossen, "ungeprueft": ref.ungeprueft, "hinweise": ref.hinweise + bew.hinweise,
         "bewertung": [{k: _json_wert(v) for k, v in z.items()} for z in bew.tabelle()], "gewaehlt": bew.gewaehlt,
-        "regeln": {"validierung": "leave-one-borehole-out", "huerde": [bw.MEHRHEIT, bw.LAENGSSCHNITT],
+        "regeln": {"validierung": "leave-one-borehole-out",
+                   "huerde": [e.name for e in bew.ergebnisse if e.baseline and e.unabhaengig],
                    "wahl": "Ein-Standardfehler-Regel (balanced accuracy)", "alpha": alpha,
                    "anwendbarkeit": "DI ≤ 95-%-Quantil der Fenster, Merkmale nach Permutationswichtigkeit gewichtet",
                    "band": f"P{round(bd.QUANTILE[0] * 100)}–P{round(bd.QUANTILE[1] * 100)} je Klasse, konform "
@@ -153,6 +155,7 @@ def ausfuehren(quelle: Path | str, ziel: Path | str | None = None, *, halbbreite
         "kennwerte": kennwerte,
         "datenlage": lage,
     }
+    bericht["baseline_ohne_klasse"] = {e.name: e.ohne_klasse for e in bew.ergebnisse if e.ohne_klasse}
     bericht["lobo"] = lobo_je_fenster(ref.tabelle, bew)
     melden("robustheit")
     robust, gewichte = _robustheit(ref.tabelle, ringtab, lerner, bew, bootstrap=bootstrap, seed=seed)
@@ -207,6 +210,7 @@ def ausfuehren(quelle: Path | str, ziel: Path | str | None = None, *, halbbreite
     bericht["hinweise"].extend(still.pop("hinweise", []))
     for c, werte in spalten.items():
         vorhersage[c] = werte
+    bericht["stuetzdruck_haltung"] = ht.auswerten(ringtab)      # ML29: Haltung des Drucks nahe den Uebergaengen
     melden("zusammensetzung")
     zus = zs.bewerten(fenster_ref, merkmal_namen, _bohrungen_anteile(fenster, halbbreite),
                       bootstrap=min(bootstrap, 500), seed=seed)

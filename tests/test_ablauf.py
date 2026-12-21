@@ -84,7 +84,7 @@ def test_bericht_m4_bis_m6(ergebnis):
 def test_kommandozeile(p00, tmp_path, capsys):
     assert main(["paket-pruefen", str(p00[0].parent)]) == 0
     assert "ground-tunnel ← ground-model" in capsys.readouterr().out
-    assert main(["woerterbuch"]) == 0 and "ground-dict@0.10" in capsys.readouterr().out
+    assert main(["woerterbuch"]) == 0 and "ground-dict@0.11" in capsys.readouterr().out
     assert main(["demo", "--ordner", str(tmp_path)]) == 0
     aus = capsys.readouterr().out
     assert "★" in aus and "H09" in aus and (tmp_path / "groundml" / "ground-package.json").is_file()
@@ -118,14 +118,14 @@ class TestWidgets(orange_tests.WidgetTest):
         self.send_signal(b.Inputs.referenz, ref, widget=b)
         tabelle = self.get_output(b.Outputs.bewertung, widget=b)
         results = self.get_output(b.Outputs.ergebnisse, widget=b)
-        assert tabelle is not None and len(tabelle) == 6 and results is not None    # drei Lerner, drei Baselines
+        assert tabelle is not None and len(tabelle) == 7 and results is not None    # drei Lerner, vier Baselines
         gewaehlt = tabelle.get_column("gewaehlt")
         assert gewaehlt.sum() == 1
 
         from Orange.classification import LogisticRegressionLearner
         from Orange.widgets.evaluate.owconfusionmatrix import OWConfusionMatrix
         self.send_signal(b.Inputs.lerner, LogisticRegressionLearner(), 0, widget=b)
-        assert len(self.get_output(b.Outputs.bewertung, widget=b)) == 4   # Mehrheit, ein Lerner, zwei Baselines
+        assert len(self.get_output(b.Outputs.bewertung, widget=b)) == 5   # Mehrheit, ein Lerner, drei Baselines
         cm = self.create_widget(OWConfusionMatrix)
         self.send_signal(cm.Inputs.evaluation_results, self.get_output(b.Outputs.ergebnisse, widget=b), widget=cm)
         assert not cm.Error.active

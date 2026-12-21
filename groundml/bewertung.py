@@ -9,6 +9,9 @@ Wahl nach der Ein-Standardfehler-Regel (docs/02 §3, Vault: Procedure Plan D7.2�
   Laengsschnitt *ohne* die herausgenommene Bohrung: die beobachtete Einheit der naechsten anderen Bohrung entlang der
   Station (so legt eine Interpolation eine Grenze zwischen zwei Bohrungen). Der gezeichnete Laengsschnitt wird
   berichtet, aber als nicht unabhaengig gekennzeichnet und nicht als Huerde benutzt (docs/05 ML3).
+- Dritte Huerde, wenn das Paket sie hat (GroundTunnel GT47, ML29): die Schichten **linear zwischen den beiden
+  Nachbarbohrungen interpoliert, ohne die Bohrung**, dann die Ortsbrust ausgewertet: so interpoliert eine statische
+  Berechnung zwischen Bohrungen. Sie ist von der herausgenommenen Bohrung unabhaengig.
 - Metriken: balanced accuracy und macro-F1 als Hauptmass, Cohens κ, Brier-Score (Kalibrierung), Recall je Klasse; je
   Metrik ein 95-%-Bootstrap-Intervall ueber die Bohrungen (nicht ueber Ringe: Nachbarringe sind nicht unabhaengig).
 - Wahl: das einfachste Modell innerhalb eines Standardfehlers des besten (Hastie et al. 2009); die Reihenfolge der
@@ -26,10 +29,11 @@ from Orange.evaluation import CrossValidation, CrossValidationFeature, Results
 from Orange.preprocess import Normalize
 from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
 
-from .tabellen import BASELINE, GRUPPE, KLASSE
+from .tabellen import BASELINE, GRUPPE, INTERPOLATION as INTERPOLATION_SPALTE, KLASSE
 
 MEHRHEIT = "Baseline: häufigste Klasse"
 LAENGSSCHNITT = "Baseline: Längsschnitt ohne diese Bohrung"
+INTERPOLATION = "Baseline: lineare Interpolation ohne diese Bohrung"
 GEZEICHNET = "Längsschnitt wie gezeichnet (nicht unabhängig)"
 METRIKEN = ("balanced_accuracy", "macro_f1", "kappa", "brier")
 
@@ -77,6 +81,7 @@ class Ergebnis:
     recall_je_klasse: dict[str, float]
     vorhersage: np.ndarray                 # Index der Klasse je Zeile (Reihenfolge der Tabelle)
     wahrscheinlichkeiten: np.ndarray       # Zeilen × Klassen
+    ohne_klasse: int = 0                   # Baseline: Fenster, fuer die sie keine Klasse der Referenz nennt (falsch)
 
 
 @dataclass
@@ -157,6 +162,14 @@ def lobo(tab: Table, lerner: list, gruppe: str = GRUPPE) -> Results:
     return CrossValidationFeature(feature=var, store_data=True)(tab, lerner)
 
 
+def _interpolation(tab: Table, reihen: np.ndarray, klassen: list[str]) -> np.ndarray:
+    """Klasse je Zeile aus der linearen Interpolation ohne die Bohrung (Spalte von GroundTunnel); -1 ohne Wert oder
+    mit einer Einheit, die keine Klasse der Referenz ist."""
+    var = tab.domain[INTERPOLATION_SPALTE]
+    return np.array([klassen.index(var.values[int(b)]) if not np.isnan(b) and var.values[int(b)] in klassen else -1
+                     for b in tab.get_column(INTERPOLATION_SPALTE)[reihen]])
+
+
 def _ohne_bohrung(tab: Table, reihen: np.ndarray, bohrungen, klassen: list[str], gruppe: str) -> np.ndarray:
     """Klasse je Zeile aus dem Laengsschnitt ohne ihre Bohrung: die beobachtete Einheit der naechsten anderen Bohrung
     (nach Station), die eine Klasse der Referenz ist; -1, wenn es keine gibt."""
@@ -176,12 +189,15 @@ def _baseline_ergebnis(name, unabhaengig, vorh, wahr, gruppen, reihen, klassen, 
     k = len(klassen)
     proba = np.zeros((len(vorh), k))
     proba[vorh >= 0, vorh[vorh >= 0]] = 1.0
-    if np.any(vorh < 0):
+    # Die Interpolation nennt an einer Grenze zwischen zwei Nachbarn oft "gemischt", auch wenn die Referenz keine
+    # gemischte Ortsbrust hat: das ist ihre Aussage und zaehlt als falsch; die Zahl steht im Bericht, kein Hinweis.
+    if np.any(vorh < 0) and name != INTERPOLATION:
         hinweise.append(f"{name}: {int(np.sum(vorh < 0))} Fenster ohne Klasse der Referenz (zählen als falsch)")
     vorh_eff = np.where(vorh < 0, (wahr + 1) % k, vorh)          # sicher falsch, ohne neue Klasse
     iv, se = _bootstrap(wahr, vorh_eff, proba, gruppen, k, bootstrap, seed)
     return Ergebnis(name, True, unabhaengig, _metriken(wahr, vorh_eff, proba, k), iv, se,
-                    _recall(wahr, vorh_eff, klassen), _rueck(vorh_eff, reihen), _rueck(proba, reihen))
+                    _recall(wahr, vorh_eff, klassen), _rueck(vorh_eff, reihen), _rueck(proba, reihen),
+                    int(np.sum(vorh < 0)))
 
 
 def bewerten(tab: Table, lerner: dict | None = None, *, gruppe: str = GRUPPE, baseline: str = BASELINE,
@@ -215,6 +231,13 @@ def bewerten(tab: Table, lerner: dict | None = None, *, gruppe: str = GRUPPE, ba
     else:
         hinweise.append("ohne Bohrungen und Station: Baseline 'Längsschnitt ohne diese Bohrung' fehlt, die Hürde ist "
                         "nur die häufigste Klasse")
+    if INTERPOLATION_SPALTE in tab.domain:
+        vorh = _interpolation(tab, reihen, klassen)
+        ergebnisse.append(_baseline_ergebnis(INTERPOLATION, True, vorh, wahr, gruppen, reihen, klassen, bootstrap,
+                                             seed, hinweise))
+    else:
+        hinweise.append("ohne interpolation_einheit (GroundTunnel ab GT47): Baseline 'lineare Interpolation ohne "
+                        "diese Bohrung' fehlt")
     if baseline in tab.domain:
         bvar = tab.domain[baseline]
         vorh = np.array([klassen.index(bvar.values[int(b)]) if not np.isnan(b) and bvar.values[int(b)] in klassen
