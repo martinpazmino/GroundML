@@ -47,6 +47,22 @@ function kachel(wert, titel, unter) {
   return el("div", { klasse: "kachel" }, el("div", { klasse: "wert", text: wert }), el("div", { klasse: "titel", text: titel }),
     unter ? el("div", { klasse: "unter", text: unter }) : null);
 }
+/* Gegenprobe der Abweichungsprüfung (ML30): mehr draußen als das Band zulässt, mehr erklärt als zufällig? */
+function gegenprobe(haupt, z, klassen) {
+  if (!z.urteil) return;                                 // Lauf einer älteren Version
+  const u = z.urteil.gestuetzt, g = z.gegen_zufall, spanne = (k) => (k ? `${prozent(k[0])} … ${prozent(k[1])}` : "–");
+  haupt.append(el("h3", { text: "Zuerst: gibt es etwas zu erklären, und erklärt die Regel mehr als der Zufall?" }));
+  haupt.append(el("p", { klasse: u === false ? "hinweis" : "hinweis info", text: z.urteil.text + "." }));
+  haupt.append(tabelle(["Klasse", "Ringe", "außerhalb", "95 %", `über ${prozent(z.gegen_soll[0].soll)}?`], z.gegen_soll.map((s) =>
+    [s.klasse ? klasseChip(s.klasse, klassen) : "alle", s.ringe, prozent(s.anteil), spanne(s.ki95),
+      s.ueberschuss === null ? "zu wenige" : s.ueberschuss ? "ja" : "nein"]), { zahlen: [1, 2, 3] }));
+  const namen = { geplant: "geplant", rand: "am Rand" };
+  if (Object.keys(g.regeln).length) {
+    haupt.append(tabelle(["Regel", "Läufe", "erklärt", "zufällig", "p"], Object.entries(g.regeln).map(([k, r]) =>
+      [namen[k], r.laeufe, prozent(r.anteil), prozent(r.zufall), zahl(r.p, 3)]), { zahlen: [1, 2, 3, 4] }));
+  } else haupt.append(el("p", { klasse: "leise klein", text: `Kein Vergleich mit dem Zufall: ${g.grund}.` }));
+  haupt.append(el("p", { klasse: "leise klein", text: `${prozent(z.gegen_soll[0].soll)} der Ringe lässt das Band auch ohne jede Ursache draußen. Geplant: Beleg im Lauf ±2 Ringe; am Rand: langer Beleg oder Stufe genau an Beginn oder Ende. Zufällig: dieselben Belege, im Kreis entlang des Vortriebs verschoben. ${g.laeufe} von ${g.laeufe_gesamt} Läufen liegen ganz im gedeckten Bereich und nicht in der Anlaufphase.` }));
+}
 function ergebnisOder(haupt, fn) {
   const e = zustand.ergebnis;
   const laeuft = zustand.lauf && ["laeuft", "wartet"].includes(zustand.lauf.zustand);
@@ -516,8 +532,9 @@ const WIDGETS = {
         kachel(prozent(z.h10_anteil_erklaert), "erklärt (H10)", `Maschine ${j.maschine}, Betrieb ${j.betrieb} Ringe`),
         kachel(`⚑ ${j.geologie_moeglich}`, "vereinbar mit Geologie", `${bd.laeufe.filter((l) => l.klasse === "geologie_moeglich").length} Läufe ≥ ${z.k} Ringe`),
         kachel(`${j.nicht_pruefbar}`, "nicht prüfbar", z.berichte ? `Berichte decken ${prozent(z.abdeckung_berichte)} der Ringe` : "keine Schichtberichte im Paket")));
+      gegenprobe(haupt, z, b.klassen);
       if (!z.berichte) haupt.append(el("p", { klasse: "hinweis", text: "Das Paket hat keine Schichtberichte: Maschine und Betrieb sind nicht prüfbar, nichts wird geologisch gedeutet." }));
-      haupt.append(el("h3", { text: "Ringe außerhalb des Bands nach Ursache" }));
+      haupt.append(el("h3", { text: "Ringe außerhalb des Bands nach Ursache (geplante Regel)" }));
       haupt.append(bandDiagramm(haupt, erg.ringe, b.klassen, { groesse: bd.groesse }));
       haupt.append(tabelle(["Ursache", "Ringe", "Läufe"], Object.entries(URSACHEN).map(([k, u]) =>
         [el("span", {}, el("b", { stil: `color:${farbe(u.farbe)}`, text: u.zeichen }), ` ${u.text}`), j[k], bd.laeufe.filter((l) => l.klasse === k).length]), { zahlen: [1, 2] }));

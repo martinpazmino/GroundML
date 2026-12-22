@@ -2,6 +2,14 @@
 
 ## 0.6.0 – unreleased
 
+- **Deviation check with a counter-check** (ML30, [docs/02 §6](docs/02_method_from_the_vault.md)):
+  - before the attribution, `lernen` and the page report the share of rings outside per class against the 20 % the band
+    leaves outside by design, and the explained runs against the same evidence shifted along the drive; the verdict says
+    whether the attribution is supported, not supported or not assessable;
+  - `lernen --zuordnung <csv>` translates the units of the Längsschnitt to the classes of the Bohrungen (shares added,
+    75 % rule again); without it a hint names the units no Bohrung knows and how many rings stay unchecked;
+  - fixed: steps of a set-point that is constant at most rings (cutterhead speed) were never found, because the robust
+    spread of its differences is 0; for such a set-point a change of more than 5 % now counts. Others keep the limit of 4 robust σ.
 - **After the thesis midterm** (ML29, Data Dictionary 0.11.0, GroundTunnel GT47, [docs/02 §3, §11–§13](docs/02_method_from_the_vault.md)):
   - `python -m groundml versatz <paket>`: offset study in four parts (reference widened per limit; learn wider, test
     fixed at 25 m; share correct per offset band; agreement of Bohrung pairs by separation, without machine data);

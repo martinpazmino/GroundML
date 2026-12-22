@@ -82,7 +82,7 @@ python -m groundml paket-pruefen <paket>           # manifest, dictionary versio
 python -m groundml woerterbuch                     # dictionary version and the roles for Orange
 ```
 
-`lernen` takes `--halbbreite`, `--ohne-ungepruefte` and `--bootstrap`; it prints every model and baseline (★ = chosen),
+`lernen` takes `--halbbreite`, `--ohne-ungepruefte`, `--bootstrap` and `--zuordnung <csv>` (units of the Längsschnitt → classes of the Bohrungen, docs/02 §6); it prints every model and baseline (★ = chosen),
 the coverage of the conformal sets, the H09 comparison and every hint, and writes the package of GroundML when
 `--ziel` is given.
 

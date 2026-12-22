@@ -31,6 +31,8 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--ohne-ungepruefte", action="store_true", help="Bohrungen, die GroundModel als ungeprueft fuehrt, "
                    "nicht als Referenz")
     a.add_argument("--bootstrap", type=int, default=1000)
+    a.add_argument("--zuordnung", help="CSV mit den Spalten laengsschnitt;bohrungen: Einheit des Laengsschnitts → "
+                   "Klasse der Bohrungen (ML30), Projektdaten, nie im Repository")
     n = unter.add_parser("analyse", help="erster Schritt: Datenlage des Pakets und empfohlene Abläufe (ohne zu lernen)")
     n.add_argument("paket", help="Ordner, ground-package.json oder ZIP")
     n.add_argument("--halbbreite", type=float, default=5.0)
@@ -54,8 +56,14 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.befehl == "lernen":
         from .lernen import ausfuehren
-        bericht = ausfuehren(args.paket, args.ziel, halbbreite=args.halbbreite,
-                             ohne_ungepruefte=args.ohne_ungepruefte, bootstrap=args.bootstrap)
+        from .zuordnung import ZuordnungFehler, lesen as zuordnung_lesen
+        try:
+            z = zuordnung_lesen(args.zuordnung) if args.zuordnung else None
+            bericht = ausfuehren(args.paket, args.ziel, halbbreite=args.halbbreite, zuordnung=z,
+                                 ohne_ungepruefte=args.ohne_ungepruefte, bootstrap=args.bootstrap)
+        except ZuordnungFehler as e:
+            print(f"✗ {e}")
+            return 1
         _ausgabe(bericht)
         return 0
     if args.befehl == "analyse":
@@ -122,6 +130,23 @@ def main(argv: list[str] | None = None) -> int:
     return 2
 
 
+def gegenprobe_text(z: dict) -> list[str]:
+    """Abweichungspruefung in drei Zeilen: gegen den Sollwert des Bands, gegen den Zufall, das Urteil (ML30)."""
+    def pz(x):
+        return "–" if x is None else f"{x:.0%}"
+    zeilen = ["RQ3 außerhalb des Bands: " + "; ".join(
+        f"{s['klasse'] or 'alle'} {pz(s['anteil'])} von {s['ringe']}" + (" ↑" if s["ueberschuss"] else "")
+        for s in z["gegen_soll"]) + f" (ohne jede Ursache {pz(z['gegen_soll'][0]['soll'])})"]
+    g = z["gegen_zufall"]
+    if g["regeln"]:
+        namen = {"geplant": "geplante Regel", "rand": "Regel am Rand"}
+        zeilen.append(f"RQ3 erklärte Läufe ({g['laeufe']} von {g['laeufe_gesamt']}): " + "; ".join(
+            f"{namen[k]} {pz(r['anteil'])}, zufällig {pz(r['zufall'])} (p {r['p']:.3f})" for k, r in g["regeln"].items()))
+    else:
+        zeilen.append(f"RQ3 erklärte Läufe: kein Vergleich mit dem Zufall, {g['grund']}")
+    return [*zeilen, f"RQ3 {z['urteil']['text']}"]
+
+
 def _ausgabe(b: dict) -> None:
     print(f"{b['projekt']}: {b['fenster']} Fenster an {b['bohrungen']} Bohrungen (±{b['halbbreite_m']:g} m), "
           f"Klassen {', '.join(b['klassen'])}")
@@ -137,6 +162,9 @@ def _ausgabe(b: dict) -> None:
         h = b["zufall_gegen_bohrung"]
         print(f"  H09: zufällige Splits {h['zufaellig']['balanced_accuracy']:.2f} gegen Bohrung "
               f"{h['bohrung']['balanced_accuracy']:.2f} (geschönt um {h['schoenung']['balanced_accuracy']:+.2f})")
+    if (b.get("band") or {}).get("zusammenfassung"):
+        for zeile in gegenprobe_text(b["band"]["zusammenfassung"]):
+            print(f"  {zeile}")
     if b.get("stillstaende"):
         from .stillstaende import text
         for zeile in text(b["stillstaende"]):
