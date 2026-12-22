@@ -47,8 +47,8 @@ class OWGroundPaket(OWWidget):
         self.infotext.setWordWrap(True)
         gui.comboBox(self.controlArea, self, "halbbreite_index", box="Bohrungsfenster",
                      items=[f"±{h:g} m" for h in HALBBREITEN], callback=self.laden)
-        gui.checkBox(self.controlArea, self, "ohne_ungepruefte", "Bohrungen, die GroundModel als ungeprüft führt, "
-                     "nicht als Referenz", callback=self.laden)
+        gui.checkBox(self.controlArea, self, "ohne_ungepruefte", "Ungeprüfte Bohrungen weglassen", callback=self.laden,
+                     tooltip="Bohrungen, die GroundModel als ungeprüft führt, nicht als Referenz verwenden")
         if self.pfad:
             self.laden()
 
@@ -89,9 +89,11 @@ class OWGroundPaket(OWWidget):
             self.Outputs.referenz.send(None)
             self.Outputs.ringe.send(None)
             return
+        einzeln = 0 if ref.einzelfaelle is None else len(ref.einzelfaelle)
         self.infotext.setText(
             f"{paket.manifest['project']} · {' ← '.join(paket.kette())}\n"
-            f"{len(ref.tabelle)} Fenster als Referenz, {len(ref.ausgeschlossen)} ausgeschlossen\n"
+            f"{len(ref.tabelle)} Fenster als Referenz, {len(ref.ausgeschlossen)} ausgeschlossen"
+            + (f", {einzeln} Einzelfall/-fälle (Klasse an nur einer Bohrung)" if einzeln else "") + "\n"
             f"Klassen: {', '.join(ref.tabelle.domain.class_var.values)}\n"
             f"Merkmale: {', '.join(a.name for a in ref.tabelle.domain.attributes)}\n{len(ringe)} Ringe")
         if ref.hinweise:

@@ -35,6 +35,11 @@ def main(argv: list[str] | None = None) -> int:
     n.add_argument("paket", help="Ordner, ground-package.json oder ZIP")
     n.add_argument("--halbbreite", type=float, default=5.0)
     n.add_argument("--json", action="store_true", help="den ganzen Bericht als JSON ausgeben")
+    v = unter.add_parser("versatz", help="Versatzstudie (ML29): was eine andere Grenze des seitlichen Versatzes ändert")
+    v.add_argument("paket", help="Ordner, ground-package.json oder ZIP (GroundTunnel ab GT47)")
+    v.add_argument("--halbbreite", type=float, default=5.0)
+    v.add_argument("--bootstrap", type=int, default=500)
+    v.add_argument("--json", help="den ganzen Bericht in diese Datei schreiben")
     p = unter.add_parser("paket-pruefen", help="Manifest und Dateien eines Pakets pruefen")
     p.add_argument("paket")
     d = unter.add_parser("demo", help="synthetisches Paket P00 schreiben und lernen")
@@ -63,6 +68,24 @@ def main(argv: list[str] | None = None) -> int:
         b = pruefen(p, halbbreite=args.halbbreite)
         print(json.dumps(b, ensure_ascii=False, indent=2) if args.json else text(b))
         return 0
+    if args.befehl == "versatz":
+        from .paket import lesen
+        from .versatz import studie, text
+        p = lesen(args.paket)
+        if p.befunde:
+            print("✗ " + "\n✗ ".join(p.befunde))
+            return 1
+        fenster = p.tabelle("bohrungsfenster")
+        if fenster is None:
+            print("✗ das Paket hat keine Bohrungsfenster")
+            return 1
+        b = studie(fenster, halbbreite=args.halbbreite, bootstrap=args.bootstrap,
+                   fortschritt=lambda x: print(f"  … {x}", file=sys.stderr))
+        if args.json:
+            from .lernen import _json_tief
+            Path(args.json).write_text(json.dumps(_json_tief(b), ensure_ascii=False, indent=2), encoding="utf-8")
+        print("\n".join(text(b)))
+        return 0 if b.get("moeglich") else 1
     if args.befehl == "paket-pruefen":
         from .paket import lesen
         p = lesen(args.paket)

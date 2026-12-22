@@ -29,6 +29,7 @@ from . import stillstaende as st
 from . import tabellen as tb
 from . import vertrauen as vt
 from . import zusammensetzung as zs
+from . import haltung as ht
 from .woerterbuch import Woerterbuch, standard
 
 ALPHA = 0.2
@@ -102,6 +103,34 @@ def lobo_je_fenster(ref, bew: bw.Bewertung) -> dict:
             "vorhersagen": {e.name: [bew.klassen[int(i)] for i in e.vorhersage] for e in bew.ergebnisse}}
 
 
+def einzelfaelle(ref: tb.Referenz, lerner: dict, w: Woerterbuch) -> list[dict]:
+    """Jedes Fenster einer Klasse an nur einer Bohrung: beobachtete Einheit, was die Baselines und die auf allen
+    bewerteten Fenstern gelernten Modelle dort sagen, und ob es im Bereich der Anwendbarkeit liegt. Die Modelle kennen
+    die Klasse nicht; gefragt ist nur, ob sie das Fenster als fremd erkennen."""
+    t = tb.einzel_tabelle(ref, w)
+    if t is None:
+        return []
+    klassen = list(ref.tabelle.domain.class_var.values)
+    zeilen = [{"fenster_id": str(z["fenster_id"]), "bohrung_id": str(z[tb.GRUPPE]),
+               "station": _json_wert(z.get("station")), "beobachtet": str(z[tb.KLASSE]),
+               "interpolation": None if pd.isna(z.get(tb.INTERPOLATION)) else str(z.get(tb.INTERPOLATION)) or None,
+               "laengsschnitt": None if pd.isna(z.get(tb.BASELINE)) else str(z.get(tb.BASELINE)) or None,
+               "modelle": {}} for _, z in ref.einzelfaelle.iterrows()]
+    for name, lr in lerner.items():
+        try:
+            proba = lr(ref.tabelle)(t, Model.Probs)
+        except Exception as e:                     # ein Lerner, der auf der Referenz nicht lernt, wird genannt
+            for z in zeilen:
+                z["modelle"][name] = {"vorhersage": None, "p": None, "fehler": f"{type(e).__name__}: {str(e)[:120]}"}
+            continue
+        for z, p in zip(zeilen, proba):
+            z["modelle"][name] = {"vorhersage": klassen[int(np.argmax(p))], "p": float(np.max(p))}
+    anw = vt.anwendbarkeit(ref.tabelle.X, _gruppen(ref.tabelle), t.X)
+    for z, di, innen in zip(zeilen, anw["di"], anw["innen"]):
+        z["di"], z["anwendbar"] = _json_wert(float(di)), bool(innen)
+    return zeilen
+
+
 def ausfuehren(quelle: Path | str, ziel: Path | str | None = None, *, halbbreite: float = tb.HALBBREITE,
                merkmale: list[str] | str | None = None, lerner: dict | None = None, alpha: float = ALPHA,
                ohne_ungepruefte: bool = False, bootstrap: int = 1000, seed: int = 0,
@@ -141,7 +170,8 @@ def ausfuehren(quelle: Path | str, ziel: Path | str | None = None, *, halbbreite
         "klassen": bew.klassen, "fenster": len(ref.tabelle), "bohrungen": int(len(np.unique(bew.gruppen))),
         "ausgeschlossen": ref.ausgeschlossen, "ungeprueft": ref.ungeprueft, "hinweise": ref.hinweise + bew.hinweise,
         "bewertung": [{k: _json_wert(v) for k, v in z.items()} for z in bew.tabelle()], "gewaehlt": bew.gewaehlt,
-        "regeln": {"validierung": "leave-one-borehole-out", "huerde": [bw.MEHRHEIT, bw.LAENGSSCHNITT],
+        "regeln": {"validierung": "leave-one-borehole-out",
+                   "huerde": [e.name for e in bew.ergebnisse if e.baseline and e.unabhaengig],
                    "wahl": "Ein-Standardfehler-Regel (balanced accuracy)", "alpha": alpha,
                    "anwendbarkeit": "DI ≤ 95-%-Quantil der Fenster, Merkmale nach Permutationswichtigkeit gewichtet",
                    "band": f"P{round(bd.QUANTILE[0] * 100)}–P{round(bd.QUANTILE[1] * 100)} je Klasse, konform "
@@ -153,7 +183,9 @@ def ausfuehren(quelle: Path | str, ziel: Path | str | None = None, *, halbbreite
         "kennwerte": kennwerte,
         "datenlage": lage,
     }
+    bericht["baseline_ohne_klasse"] = {e.name: e.ohne_klasse for e in bew.ergebnisse if e.ohne_klasse}
     bericht["lobo"] = lobo_je_fenster(ref.tabelle, bew)
+    bericht["einzelfaelle"] = einzelfaelle(ref, lerner, w)          # ML29: Klassen an nur einer Bohrung
     melden("robustheit")
     robust, gewichte = _robustheit(ref.tabelle, ringtab, lerner, bew, bootstrap=bootstrap, seed=seed)
     bericht["robustheit"] = robust
@@ -195,7 +227,7 @@ def ausfuehren(quelle: Path | str, ziel: Path | str | None = None, *, halbbreite
         vorhersage["vorhersage"] = None
         bericht["hinweise"].append("keine Vorhersage je Ring: kein Modell schlägt die Hürde")
     melden("band")
-    band, spalten = _band(ringtab, fenster, ref.tabelle, paket, halbbreite=halbbreite)
+    band, spalten = _band(ringtab, fenster, ref, paket, halbbreite=halbbreite)
     bericht["band"] = band
     for c, werte in spalten.items():
         vorhersage[c] = werte
@@ -207,8 +239,13 @@ def ausfuehren(quelle: Path | str, ziel: Path | str | None = None, *, halbbreite
     bericht["hinweise"].extend(still.pop("hinweise", []))
     for c, werte in spalten.items():
         vorhersage[c] = werte
+    bericht["stuetzdruck_haltung"] = ht.auswerten(ringtab)      # ML29: Haltung des Drucks nahe den Uebergaengen
     melden("zusammensetzung")
-    zus = zs.bewerten(fenster_ref, merkmal_namen, _bohrungen_anteile(fenster, halbbreite),
+    # die Anteile sind stetig: hier zaehlen auch die Einzelfaelle (eine Klasse an nur einer Bohrung)
+    ids = set(fenster_ref["fenster_id"].astype(str)) | ({z["fenster_id"] for z in bericht["einzelfaelle"]})
+    fenster_alle = fenster[np.isclose(pd.to_numeric(fenster["halbbreite"], errors="coerce"), halbbreite)
+                           & fenster["fenster_id"].astype(str).isin(ids)].reset_index(drop=True)
+    zus = zs.bewerten(fenster_alle, merkmal_namen, _bohrungen_anteile(fenster, halbbreite),
                       bootstrap=min(bootstrap, 500), seed=seed)
     if zus is None:
         bericht["zusammensetzung"] = None
@@ -216,7 +253,7 @@ def ausfuehren(quelle: Path | str, ziel: Path | str | None = None, *, halbbreite
                                    "(ortsbrust_anteil[…]) in den Bohrungsfenstern")
     else:
         if zus["gewaehlt"] is not None:
-            anteile = zs.je_ring(fenster_ref, ringtab, merkmal_namen, zus["gewaehlt"], seed=seed)
+            anteile = zs.je_ring(fenster_alle, ringtab, merkmal_namen, zus["gewaehlt"], seed=seed)
             for c in anteile.columns:
                 vorhersage[c] = anteile[c].to_numpy()
             vorhersage["zusammensetzung_klasse"] = zs.klasse_aus(anteile.to_numpy(), zus["einheiten"])
@@ -294,18 +331,18 @@ def _robustheit(ref, ringtab: pd.DataFrame, lerner: dict, bew: bw.Bewertung, *, 
     return out, gewichte
 
 
-def _band(ringtab: pd.DataFrame, fenster: pd.DataFrame, ref, paket: pk.Paket, *,
+def _band(ringtab: pd.DataFrame, fenster: pd.DataFrame, ref: tb.Referenz, paket: pk.Paket, *,
           halbbreite: float) -> tuple[dict, dict]:
     """M5: Band je Klasse aus den Ringen der gueltigen Fenster, jeder Ring unter der Klasse des Laengsschnitts
     geprueft, Laeufe mit Belegen aus den Schichtberichten eingeordnet; daneben das normalisierte Band (F09)."""
     if tb.KLASSE not in ringtab.columns:
         return {"groesse": None, "hinweis": "die Ringtabelle hat keine Einheit des Längsschnitts"}, {}
-    merkmale = [a.name for a in ref.domain.attributes]
+    merkmale = [a.name for a in ref.tabelle.domain.attributes]
     groesse = bd.ANTWORT if bd.ANTWORT in ringtab.columns else next(
         (m for m in merkmale if m in ringtab.columns), None)
     if groesse is None:
         return {"groesse": None, "hinweis": "keine Antwort für das Band in der Ringtabelle"}, {}
-    ringe_ref = bd.ringe_in_fenstern(ringtab, fenster, set(_gruppen(ref)), halbbreite)
+    ringe_ref = bd.ringe_in_fenstern(ringtab, fenster, ref.alle_gruppen, halbbreite)
     klasse_ring = ringtab[tb.KLASSE]
     baender = {m: bd.baender(ringe_ref, m) for m in dict.fromkeys([groesse, *merkmale]) if m in ringtab.columns}
     soll = bd.sollwert_spalten(ringtab)

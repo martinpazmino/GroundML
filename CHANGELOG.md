@@ -2,6 +2,23 @@
 
 ## 0.6.0 – unreleased
 
+- **After the thesis midterm** (ML29, Data Dictionary 0.11.0, GroundTunnel GT47, [docs/02 §3, §11–§13](docs/02_method_from_the_vault.md)):
+  - `python -m groundml versatz <paket>`: offset study in four parts (reference widened per limit; learn wider, test
+    fixed at 25 m; share correct per offset band; agreement of Bohrung pairs by separation, without machine data);
+    it chooses nothing, the limit is fixed before the final run;
+  - third hurdle *Baseline: lineare Interpolation ohne diese Bohrung* from `interpolation_einheit`;
+  - `lernen` reports the holding of the support pressure near transitions (`stuetzdruck_haltung`);
+  - P00 and the Beispielvortrieb carry the new columns; docs name where the baselines come from and the core set of
+    at most seven parameters;
+  - a learner that fails in a leave-one-borehole-out fold (only one class in the learning part, when a class lies at a
+    single Bohrung) is no longer scored: Orange leaves its predictions unfilled, and `bewerten` read them as classes.
+    It is left out with a hint (`bewerten`) or listed under `nicht_bewertet` (offset study, part b).
+  - offset study: part a evaluates a limit only with two learnable classes (each at ≥ 2 Bohrungen); part d uses only
+    Bohrungen that describe the face (two Bohrungen ending above the face counted as "the same unit" before).
+  - **classes at a single Bohrung are not scored** but reported one by one (`einzelfaelle` in `lernen`, table in the
+    widget Konfusionsmatrix, chip *Einzelfall* in Ground-Paket): no model can hit them in leave-one-borehole-out, and
+    one window moved the balanced accuracy by 1/k; the composition and the bands still use them;
+  - Data Dictionary and schema are always checked out with LF, the widget Ground-Paket fits 800 px again.
 - **Event coverage in Z5** (ML28, Data Dictionary 0.10.0, GroundTunnel GT46, [docs/02 §10](docs/02_method_from_the_vault.md)):
   event minutes count only on rings covered by a report period (`ereignis_deckung`); without a covered ring near a
   transition a kind is *nicht prüfbar (keine Ereignisdeckung nahe Grenzen)* in `lernen` and `analyse`, without p and

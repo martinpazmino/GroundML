@@ -114,8 +114,8 @@ const WIDGETS = {
     if (!p.gueltig) haupt.append(el("p", { klasse: "hinweis fehler", text: `Paket ungültig: ${p.befunde.join("; ")}` }));
     for (const h of a.hinweise) haupt.append(el("p", { klasse: "hinweis", text: h }));
     if (!p.herkunft_bekannt) haupt.append(el("p", { klasse: "hinweis info", text: "Kein Paket aus GroundModel geerbt: ob eine Bohrung geprüft ist, bleibt unbekannt." }));
-    const ref = a.fenster.filter((f) => f.referenz).length;
-    haupt.append(el("div", { klasse: "kacheln" }, kachel(String(ref), "Fenster als Referenz", `±${a.halbbreite} m`),
+    const ref = a.fenster.filter((f) => f.referenz).length, einzeln = a.fenster.filter((f) => f.einzelfall).length;
+    haupt.append(el("div", { klasse: "kacheln" }, kachel(String(ref), "Fenster als Referenz", einzeln ? `±${a.halbbreite} m, davon ${einzeln} einzeln berichtet` : `±${a.halbbreite} m`),
       kachel(String(a.fenster.length - ref), "ausgeschlossen", "mit Grund"), kachel(String(a.klassen.length), "Klassen", a.klassen.join(", ")),
       kachel(String(a.ringe.anzahl), "Ringe", "der unsichere Teil")));
     if (a.datenlage) haupt.append(el("p", { klasse: "hinweis info" }, "Was diese Daten tragen, zeigt das Widget ",
@@ -125,7 +125,8 @@ const WIDGETS = {
       a.fenster.map((f) => ({ klasse: f.referenz ? "" : "", zellen: [f.bohrung_id, zahl(f.station, 1), zahl(f.versatz, 1), f.ringe_gueltig,
         klasseChip(f.beobachtet, a.klassen), klasseChip(f.laengsschnitt, a.klassen),
         f.geprueft === true ? el("span", { klasse: "chip ok", text: "✓ geprüft" }) : f.geprueft === false ? el("span", { klasse: "chip warn", text: "⚑ ungeprüft" }) : el("span", { klasse: "leise", text: "unbekannt" }),
-        f.referenz ? el("span", { klasse: "chip ok", text: "✓ Referenz" }) : el("span", { klasse: "chip aus", title: f.grund, text: `✗ ${f.grund}` })] })),
+        f.einzelfall ? el("span", { klasse: "chip warn", title: "Klasse an nur einer Bohrung: im leave-one-borehole-out nicht lernbar, nicht in der Bewertung", text: "Einzelfall" })
+          : f.referenz ? el("span", { klasse: "chip ok", text: "✓ Referenz" }) : el("span", { klasse: "chip aus", title: f.grund, text: `✗ ${f.grund}` })] })),
       { zahlen: [1, 2, 3] }));
     fuss.append(el("span", { text: `Ausgang Referenz: ${ref} Fenster` }), el("span", { text: `Ausgang Ringe: ${a.ringe.anzahl}` }));
   },
@@ -269,6 +270,15 @@ const WIDGETS = {
       haupt.append(el("h3", { text: falsch.length ? `Verfehlt (${falsch.length})` : "Kein Fenster verfehlt" }));
       if (falsch.length) haupt.append(tabelle(["Bohrung", "Station", "beobachtet", "vorhergesagt"],
         falsch.map((f) => [f.bohrung_id, zahl(f.station, 1), klasseChip(f.wahr, b.klassen), klasseChip(f.v, b.klassen)]), { zahlen: [1] }));
+      const einzeln = b.einzelfaelle || [];                       // Klassen an nur einer Bohrung (ML29)
+      if (einzeln.length) {
+        haupt.append(el("h3", { text: `Einzelfälle (${einzeln.length})` }));
+        haupt.append(el("p", { klasse: "leise klein", text: "Klassen an nur einer Bohrung kann kein Modell lernen: sie stehen nicht in der Bewertung. Gezeigt ist, was dort gesagt wird und ob das Fenster als fremd erkannt wird (außerhalb der Anwendbarkeit)." }));
+        haupt.append(tabelle(["Bohrung", "Station", "beobachtet", "Interpolation", zustand.konfModell, "anwendbar"], einzeln.map((f) => {
+          const m = f.modelle[zustand.konfModell];
+          return [f.bohrung_id, zahl(f.station, 1), klasseChip(f.beobachtet, b.klassen), f.interpolation || "–", m && m.vorhersage ? klasseChip(m.vorhersage, b.klassen) : m && m.fehler ? el("span", { klasse: "leise", title: m.fehler, text: "lernt nicht" }) : "–", f.anwendbar ? "ja" : "nein"];
+        }), { zahlen: [1] }));
+      }
       fuss.append(el("span", { text: `Eingang Ergebnisse: ${modelle.length} Modelle und Baselines` }));
     });
   },

@@ -1,3 +1,5 @@
 # Das Beispiel (docs/07) ist mit sha256 im Manifest festgehalten: Git darf seine Zeilenenden nie umwandeln
 # (unter Windows mit core.autocrlf wurde das Paket sonst ungueltig). Hausregel in tests/test_hausregeln.py.
 beispiel/** -text
+# Woerterbuch und Paketschema sind mit sha256 festgehaltene Kopien aus GroundTunnel: immer mit LF auschecken
+groundml/daten/*.json text eol=lf

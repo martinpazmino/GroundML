@@ -117,6 +117,7 @@ def laengsschnitt_grenzen() -> tuple:
 def ringtabelle(seed: int = 0) -> tuple[pd.DataFrame, list[str]]:
     """Ringtabelle wie GroundTunnel sie schreibt, und der wahre Boden je Ring (nur fuer Tests, nicht im Paket)."""
     rng = np.random.default_rng(seed)
+    rng_haltung = np.random.default_rng(seed + 1000)      # eigener Strom: die uebrigen Werte bleiben wie vor ML29
     progn = laengsschnitt_grenzen()
     boh = bohrungen()
     zeilen, wahr = [], []
@@ -159,6 +160,7 @@ def ringtabelle(seed: int = 0) -> tuple[pd.DataFrame, list[str]]:
             "schneidraddrehmoment_median": tpi * pen / 1000.0, "schneidraddrehmoment_iqr": abs(rng.normal(0.3, 0.1)),
             "vorschubkraft_median": fpi * pen, "vorschubkraft_iqr": abs(rng.normal(800, 200)),
             "stuetzdruck_median": druck, "stuetzdruck_iqr": abs(rng.normal(0.05, 0.01)),
+            **_haltung(w != erwartet, druck - STUETZDRUCK[erwartet], rng_haltung),
             "fpi_median": fpi, "fpi_iqr": abs(rng.normal(60, 15)), "tpi_median": tpi, "tpi_iqr": abs(rng.normal(15, 4)),
             "se_rot_median": se, "se_rot_iqr": abs(rng.normal(0.6, 0.15)),
             **{f"ortsbrust_anteil[{k}]": 100.0 if k == erwartet else 0.0 for k in KLASSEN},     # in % (Woerterbuch)
@@ -168,28 +170,56 @@ def ringtabelle(seed: int = 0) -> tuple[pd.DataFrame, list[str]]:
     return pd.DataFrame(zeilen), wahr
 
 
+def _haltung(abweichend: bool, abweichung: float, rng) -> dict:
+    """Haltung des Stuetzdrucks je Ring wie GroundTunnel GT47 sie schreibt: wo der wahre Boden von der Prognose
+    abweicht (zwischen wahrer und prognostizierter Grenze), haelt der Fahrer den Druck schlechter (Hinweis der
+    Zwischenpraesentation, H14; synthetisch eingebaut)."""
+    median = float(np.clip(rng.normal(30.0 if abweichend else 8.0, 6.0), 0, 100))
+    return {"stuetzdruck_abweichung_median": abweichung,
+            "stuetzdruck_haltung[median]": round(median, 1),
+            "stuetzdruck_haltung[soll]": round(float(np.clip(median + 100 * min(abs(abweichung), 0.5), 0, 100)), 1)}
+
+
+def _interpolation(name: str, s: float, boh: list) -> tuple[str, str, float]:
+    """Wie GroundTunnel GT47: die Ortsbrust aus den beiden Nachbarbohrungen (|Versatz| ≤ 25 m) ohne die Bohrung.
+    Synthetisch vereinfacht: gleiche Einheit bei beiden Nachbarn = diese, sonst liegt die Grenze schraeg dazwischen
+    = gemischt; am Rand der eine Nachbar."""
+    andere = [(n, st) for n, st, v in boh if n != name and abs(v) <= 25]
+    links = max(((n, st) for n, st in andere if st <= s), key=lambda x: x[1], default=None)
+    rechts = min(((n, st) for n, st in andere if st > s), key=lambda x: x[1], default=None)
+    nachbarn = [x for x in (links, rechts) if x is not None]
+    einheiten = {wahrer_boden(st) for _, st in nachbarn}
+    einheit = einheiten.pop() if len(einheiten) == 1 else "gemischt"
+    return einheit, " | ".join(n for n, _ in nachbarn), round(min(abs(st - s) for _, st in nachbarn), 2)
+
+
 def bohrungsfenster(ringe: pd.DataFrame) -> pd.DataFrame:
     """Fenster ±2, ±5, ±10 m je Bohrung mit den Ausschluessen von GroundTunnel (Versatz > 25 m, Anlaufphase,
     Schichtgrenze des Laengsschnitts im Fenster, weniger als 3 gueltige Ringe)."""
     progn = laengsschnitt_grenzen()
     kennzahlen = [c for c in ringe.columns if c.endswith(("_median", "_iqr"))]
     zeilen = []
-    for name, s, versatz in bohrungen():
+    boh = bohrungen()
+    for name, s, versatz in boh:
+        ip_einheit, ip_bohrungen, ip_abstand = _interpolation(name, s, boh)
         for w in (5.0, 2.0, 10.0):
             drin = ringe[(ringe["station_schneidrad"] - s).abs() <= w]
             gueltig = drin[drin["anlaufphase"] == "nein"]
             gruende = []
             if any(abs(b - s) <= w for b, _ in progn[1:]):
                 gruende.append("Schichtgrenze im Fenster")
-            if abs(versatz) > 25:
-                gruende.append(f"Versatz {abs(versatz):.1f} m > 25 m")
             if len(gueltig) < len(drin):
                 gruende.append("Anlaufphase")
             if len(gueltig) < 3:
                 gruende.append(f"{len(gueltig)} gültige Ringe < 3")
+            ohne_versatz = list(gruende)
+            if abs(versatz) > 25:
+                gruende.insert(0, f"Versatz {abs(versatz):.1f} m > 25 m")
             z = {"fenster_id": f"{name}±{w:g}", "bohrung_id": name, "station": s, "station_unsicher": None,
                  "versatz": versatz, "halbbreite": w, "ringe": ", ".join(str(r) for r in drin["ring"]),
                  "ringe_gueltig": len(gueltig), "ausschluss": "; ".join(gruende), "versatz_bekannt": "ja",
+                 "ausschluss_ohne_versatz": "; ".join(ohne_versatz), "interpolation_einheit": ip_einheit,
+                 "interpolation_bohrungen": ip_bohrungen, "interpolation_abstand": ip_abstand,
                  **{f"ortsbrust_anteil[{k}]": 100.0 * v for k, v in anteile(s).items()},
                  "ortsbrust_einheit": wahrer_boden(s), "laengsschnitt_einheit": _einheit(s, progn)}
             for c in kennzahlen:

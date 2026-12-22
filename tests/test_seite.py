@@ -103,7 +103,7 @@ def test_api_von_ende_zu_ende(tmp_path):
     c = TestClient(app_bauen(tmp_path / "arbeit"))
     assert c.get("/gesund").json() == {"ok": True}
     info = c.get("/api/info").json()
-    assert info["app"] == "ground-ml" and info["woerterbuch"] == "ground-dict@0.10"
+    assert info["app"] == "ground-ml" and info["woerterbuch"] == "ground-dict@0.11"
     assert c.get("/api/pakete").json() == []
     assert c.post("/api/paket/demo").status_code in (404, 405)      # ein Beispiel in der Familie (ML25): kein P00
     p = Arbeitsplatz(tmp_path / "arbeit").paket_demo()               # P00 bleibt Testdaten, nicht auf der Seite

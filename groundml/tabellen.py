@@ -28,7 +28,9 @@ KLASSE = "ortsbrust_einheit"
 GRUPPE = "bohrung_id"
 BASELINE = "laengsschnitt_einheit"                       # im Bohrungsfenster; im Ring heisst die Prognose KLASSE
 EIGENE_METAS = {"bohrung_geprueft"}                      # von GroundML angefuegt (Pruefstand aus GroundModel)
-DISKRETE_METAS = {GRUPPE, BASELINE, "naechste_bohrung", "geo_quelle", "anlaufphase", "fenster_id", "bohrung_geprueft"}
+INTERPOLATION = "interpolation_einheit"                  # GroundTunnel GT47: linear zwischen den Nachbarn ohne die Bohrung
+DISKRETE_METAS = {GRUPPE, BASELINE, INTERPOLATION, "naechste_bohrung", "geo_quelle", "anlaufphase", "fenster_id",
+                  "bohrung_geprueft"}
 # Normierte Kennzahlen (Vault: Procedure Plan D5.1, D7.2: 3–5 Indizes) und der Stuetzdruck als Kovariate (D5.2)
 STANDARD_MERKMALE = ("tpi_median", "fpi_median", "se_rot_median", "penetration_median", "stuetzdruck_median")
 HALBBREITE = 5.0                                        # primaeres Fenster ±5 m (D4.1)
@@ -173,7 +175,7 @@ def zu_orange(df: pd.DataFrame, r: Rollen, thema: str, w: Woerterbuch | None = N
     for c in r.metas:
         if c in DISKRETE_METAS:
             werte = sorted({t for t in map(_text, df[c]) if t})
-            if c == BASELINE and klassenvar is not None:
+            if c in (BASELINE, INTERPOLATION) and klassenvar is not None:
                 werte = list(klassenvar.values) + [x for x in werte if x not in klassenvar.values]
             v = DiscreteVariable(c, values=tuple(werte))
         elif pd.api.types.is_numeric_dtype(df[c]):
@@ -212,6 +214,26 @@ class Referenz:
     ungeprueft: list[str]                      # Bohrungen, die GroundModel als ungeprueft fuehrt
     hinweise: list[str]
     bohrungen: pd.DataFrame | None = None      # alle Bohrungen (Kennung, Station, beobachtete Einheit), auch ohne Fenster
+    einzelfaelle: pd.DataFrame | None = None   # gueltige Fenster der Klassen an nur einer Bohrung (ML29), nicht bewertet
+
+    @property
+    def einzelklassen(self) -> list[str]:
+        return [] if self.einzelfaelle is None else sorted({str(k) for k in self.einzelfaelle[KLASSE]})
+
+    @property
+    def alle_gruppen(self) -> set[str]:
+        """Bohrungen aller gueltigen Fenster: bewertete Klassen und Einzelfaelle."""
+        var = self.tabelle.domain[GRUPPE]
+        eigene = {var.values[int(g)] for g in self.tabelle.get_column(GRUPPE) if not np.isnan(g)}
+        return eigene | ({str(b) for b in self.einzelfaelle[GRUPPE]} if self.einzelfaelle is not None else set())
+
+
+def lernbar(klassen: pd.Series, gruppen: pd.Series) -> list[str]:
+    """Klassen mit Fenstern an mindestens zwei Bohrungen: nur sie kann ein Modell im leave-one-borehole-out je treffen
+    (liegt eine Klasse an einer einzigen Bohrung, fehlt sie im Lernteil genau dann, wenn sie geprueft wird)."""
+    k = klassen.map(_text)
+    n = gruppen.astype(str).groupby(k).nunique()
+    return sorted(str(x) for x in n.index[n >= 2])
 
 
 def alle_bohrungen(fenster: pd.DataFrame) -> pd.DataFrame:
@@ -223,10 +245,15 @@ def alle_bohrungen(fenster: pd.DataFrame) -> pd.DataFrame:
 
 def referenz(fenster: pd.DataFrame, w: Woerterbuch | None = None, *, halbbreite: float = HALBBREITE,
              merkmale: list[str] | str | None = None, herkunft: dict | None = None,
-             ohne_ungepruefte: bool = False) -> Referenz:
+             ohne_ungepruefte: bool = False, nur_lernbare: bool = True) -> Referenz:
     """Referenztabelle aus den Bohrungsfenstern einer Halbbreite: nur Fenster ohne Ausschluss (Anlaufphase,
     Schichtgrenze, Versatz, zu wenige Ringe, so wie GroundTunnel sie begruendet). herkunft: herkunft.json von
-    GroundModel (Pruefstand je Bohrung); ungepruefte Bohrungen bleiben drin und sind markiert, ausser ohne_ungepruefte."""
+    GroundModel (Pruefstand je Bohrung); ungepruefte Bohrungen bleiben drin und sind markiert, ausser ohne_ungepruefte.
+
+    nur_lernbare: die Tabelle haelt nur Klassen an ≥ 2 Bohrungen; die Fenster der uebrigen Klassen stehen in
+    ``einzelfaelle`` und werden einzeln berichtet, nicht gemittelt. Sonst bewegte ein einziges Fenster die balanced
+    accuracy um 1/k, ohne dass ein Modell es treffen koennte. Gibt es keine zwei lernbaren Klassen, bleibt alles
+    zusammen (es gaebe nichts zu bewerten) und der Hinweis nennt es."""
     w = w or standard()
     d = fenster[np.isclose(pd.to_numeric(fenster["halbbreite"], errors="coerce"), halbbreite)].copy()
     if d.empty:
@@ -247,16 +274,41 @@ def referenz(fenster: pd.DataFrame, w: Woerterbuch | None = None, *, halbbreite:
             d = d[d["bohrung_geprueft"] != "nein"]
     if d.empty:
         raise LeckageFehler("kein gültiges Bohrungsfenster")
+    einzelfaelle, einzel_hinweis = None, None
+    if nur_lernbare:
+        gut = lernbar(d[KLASSE], d[GRUPPE])
+        einzeln = ~d[KLASSE].map(_text).isin(gut) & d[KLASSE].map(_text).notna()
+        if einzeln.any():
+            namen = ", ".join(sorted({str(k) for k in d.loc[einzeln, KLASSE]}))
+            if len(gut) >= 2:
+                einzelfaelle = d[einzeln].reset_index(drop=True)
+                d = d[~einzeln]
+                einzel_hinweis = (f"{int(einzeln.sum())} Fenster einer Klasse an nur einer Bohrung ({namen}): einzeln "
+                                  "berichtet, nicht in der Bewertung")
+            else:
+                einzel_hinweis = (f"weniger als zwei Klassen an ≥ 2 Bohrungen ({namen} nur an einer): die Bewertung "
+                                  "sagt nichts über den Boden aus")
     r = rollen(d, "bohrungsfenster", w, klasse=KLASSE, merkmale=merkmale)
     t = zu_orange(d, r, "bohrungsfenster", w, name=f"Referenz ±{halbbreite:g} m")
-    hinweise = list(r.hinweise)
+    hinweise = list(r.hinweise) + ([einzel_hinweis] if einzel_hinweis else [])
     if ungeprueft and not ohne_ungepruefte:
         hinweise.append(f"{len(ungeprueft)} Bohrungen in GroundModel ungeprüft (Meta bohrung_geprueft): "
                         + ", ".join(ungeprueft))
     alle = alle_bohrungen(fenster)
     # reist mit der Tabelle durch Orange (Table.attributes): die Bewertung braucht alle Bohrungen fuer die Baseline
     t.attributes["groundml_bohrungen"] = alle.to_dict("records")
-    return Referenz(t, ausgeschlossen, ungeprueft, hinweise, alle)
+    return Referenz(t, ausgeschlossen, ungeprueft, hinweise, alle, einzelfaelle)
+
+
+def einzel_tabelle(ref: Referenz, w: Woerterbuch | None = None) -> Table | None:
+    """Die Einzelfaelle mit den Merkmalen und Klassenwerten der Referenz, ohne Klasse (ihre ist dort keine)."""
+    if ref.einzelfaelle is None:
+        return None
+    w = w or standard()
+    d = ref.einzelfaelle.drop(columns=[KLASSE])
+    r = rollen(d, "bohrungsfenster", w, merkmale=[a.name for a in ref.tabelle.domain.attributes])
+    return zu_orange(d, r, "bohrungsfenster", w, klassenwerte=list(ref.tabelle.domain.class_var.values),
+                     name="Einzelfälle")
 
 
 def ringe(ringtabelle: pd.DataFrame, ref: Table, w: Woerterbuch | None = None) -> Table:

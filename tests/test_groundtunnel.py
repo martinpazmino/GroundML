@@ -21,6 +21,7 @@ def gt_paket(tmp_path_factory):
     if str(ordner) not in sys.path:
         sys.path.insert(0, str(ordner))
     try:
+        import ifcopenshell  # noqa: F401  (GroundTunnel schreibt in der Auswertung das Modell als IFC)
         from groundtunnel import ablauf, p00, paket_ml
         from groundtunnel import projekt as pj
         from groundtunnel.arbeitsplatz import Arbeitsplatz

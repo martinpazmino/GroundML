@@ -3,48 +3,48 @@
   "project": "beispielvortrieb",
   "from": "ground-tunnel",
   "next": "ground-ml",
-  "dictionary": "ground-dict@0.10",
+  "dictionary": "ground-dict@0.11",
   "crs": "EPSG:25832",
-  "created": "2026-12-14T17:15:55Z",
+  "created": "2026-12-21T15:01:09Z",
   "files": [
     {
       "path": "tabellen/ringtabelle.parquet",
       "type": "Ringtabelle",
       "thema": "ringtabelle",
-      "sha256": "594d418f1fbb12956a6e76192e9fddcc601a9b43a0aaf2426a53e030af5df565",
+      "sha256": "0fd3c8f1a04d644043838f367925aff0fceb9f9f4620fed18b8585130acd3ba7",
       "rows": 900
     },
     {
       "path": "tabellen/bohrungsfenster.parquet",
       "type": "Bohrungsfenster",
       "thema": "bohrungsfenster",
-      "sha256": "aa99fdde3e0ddb98f2b83a6c912403132b2048b014aa47378fe06590a76e316d",
+      "sha256": "093ca46b82ce8b0eb8151fe7e767031083c21c89a9e6a2b82db43e0febf03bc1",
       "rows": 51
     },
     {
       "path": "tabellen/schichtberichte.parquet",
       "type": "Schichtberichte",
       "thema": "schichtberichte",
-      "sha256": "8dafeed44584c8e7adc25103c9174830faabb930fa21cf91b784d0d675b9ad66",
+      "sha256": "20514a039af1050d76b16b3ed24ddecaf979960c01ec4504228b8c15ca781777",
       "rows": 295
     },
     {
       "path": "tabellen/ereignisse.parquet",
       "type": "Ereignisse",
       "thema": "ereignisse",
-      "sha256": "f2a4039e08de5d73fd9b34d2e15d431b320e9ef01c18f0aaf843bc049ca9b059",
+      "sha256": "dd37b64776736973a567097d2196be795746263ef88b18aa64c04c8a611f3f7f",
       "rows": 7
     },
     {
       "path": "bericht.json",
       "type": "Bericht",
-      "sha256": "1addb7a781eb55ab86a7a657cf99640dc7bd25aadc6e70cd14d2ca96a3a4c211"
+      "sha256": "92c2c76a8017e46ebacddbcac1e14ab94d63818dec2e15595c19cbb29dcefba2"
     }
   ],
   "inherits": [
     {
       "manifest": "geerbt/ground-model/ground-package.json",
-      "sha256": "7225d812aa0f6bd61aa9f7be9b95e2a4f4c3b1ef347b1c9bce429596c54935ad",
+      "sha256": "94c71992cd6d51ad11b3046518191bf2cdf733b84cfcc91b211d8220e6b8e167",
       "from": "ground-model"
     }
   ]
