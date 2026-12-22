@@ -32,6 +32,7 @@ MIN_RINGE_PELT = 20
 MIN_EREIGNISSE_TEST = 10
 STILLSTAND = ("taetigkeit_dauer", "ereignis_dauer", "maschinenbericht_stillstand")
 DECKUNG = ("schichtbericht_deckung", "maschinenbericht_deckung")   # Schichtbericht oder Advance Report (GT42)
+EREIGNIS_DECKUNG = "ereignis_deckung"           # Berichtszeitraum der Ereignisse (GT46, ML28)
 
 
 def _text(v) -> str | None:
@@ -106,17 +107,25 @@ def analysieren(paket, w: Woerterbuch | None = None) -> dict:
     stillstand_ringe = 0
     if ringe is not None and still:                 # nur berichtete Ringe: Taetigkeiten und Advance Report mit Deckung
         werte = ringe[still].apply(pd.to_numeric, errors="coerce").fillna(0) > 0
-        gedeckt = bericht_deckung(ringe)
+        gedeckt, ev_gedeckt = bericht_deckung(ringe), ereignis_deckung(ringe)
         for c in still:
-            if not c.startswith("ereignis_dauer"):
-                werte[c] = werte[c] & gedeckt
+            werte[c] = werte[c] & (ev_gedeckt if c.startswith("ereignis_dauer") else gedeckt)
         stillstand_ringe = int(werte.any(axis=1).sum())
+    z5 = {"arten": {}}
+    if ringe is not None and still:
+        from .stillstaende import pruefbarkeit           # hier, stillstaende liest datenlage
+        z5 = pruefbarkeit(ringe)
     lage["belege"] = {"schichtberichte": 0 if berichte is None else int(len(berichte)),
                       "ereignisse": 0 if ereignisse is None else int(len(ereignisse)), "ereignis_klassen": ev_klassen,
                       "stillstand_spalten": still, "ringe_mit_stillstand": stillstand_ringe,
                       "schichtbericht_deckung": (round(float((ringe["schichtbericht_deckung"] == "ja").mean()), 3)
                                                  if ringe is not None and "schichtbericht_deckung" in ringe else None),
                       "bericht_deckung": deckung,
+                      "ereignis_deckung": (round(float(ereignis_deckung(ringe).mean()), 3)
+                                           if ringe is not None and EREIGNIS_DECKUNG in ringe else None),
+                      "deckung_nahe": {k: (None if v["nahe"] is None else round(v["nahe"], 3))
+                                       for k, v in z5.get("deckung", {}).items()},
+                      "z5_arten": z5["arten"],
                       "stuetzdruck_band": bool(ringe is not None and "stuetzdruck_band_ausserhalb" in ringe)}
     return lage
 
@@ -128,6 +137,14 @@ def bericht_deckung(ringe: pd.DataFrame) -> pd.Series:
     if not da:
         return pd.Series(True, index=ringe.index)
     return pd.concat([ringe[c].astype(str).str.strip().str.lower() == "ja" for c in da], axis=1).any(axis=1)
+
+
+def ereignis_deckung(ringe: pd.DataFrame) -> pd.Series:
+    """Je Ring: liegt er in einem Berichtszeitraum der Ereignisse (GT46)? Ohne die Spalte: alle Ringe gedeckt (dann
+    entscheidet allein, ob ein Wert da ist)."""
+    if EREIGNIS_DECKUNG not in ringe:
+        return pd.Series(True, index=ringe.index)
+    return ringe[EREIGNIS_DECKUNG].astype(str).str.strip().str.lower() == "ja"
 
 
 def _ablauf(id_, name, frage, vorgehen, schritt, status, gruende, fehlt=()) -> dict:
@@ -280,12 +297,27 @@ def empfehlen(lage: dict, halbbreite: float = tb.HALBBREITE) -> dict:
         if b.get("bericht_deckung") == 0:
             gr.append("kein Ring in einem Schichtbericht oder Advance Report: Tätigkeiten und Stillstand der Maschine "
                       "nicht berichtet")
+        nahe = b.get("deckung_nahe") or {}
         if b.get("bericht_deckung") is not None and b["bericht_deckung"] < 1:
-            gr.append(f"Berichte (Advance Report oder Schichtbericht) decken {b['bericht_deckung']:.0%} der Ringe")
+            gr.append(f"Berichte (Advance Report oder Schichtbericht) decken {b['bericht_deckung']:.0%} der Ringe"
+                      + (f", {nahe['bericht']:.0%} nahe Grenzen" if nahe.get("bericht") is not None else ""))
+        if b.get("ereignis_deckung") is not None and b["ereignis_deckung"] < 1:
+            gr.append(f"Ereignisberichte decken {b['ereignis_deckung']:.0%} der Ringe"
+                      + (f", {nahe['ereignis']:.0%} nahe Grenzen" if nahe.get("ereignis") is not None else ""))
+        arten = b.get("z5_arten") or {}
+        ev = [a for s, a in arten.items() if s.startswith("ereignis_dauer")]
+        if ev and not any(a["pruefbar"] for a in ev):
+            gr.append("Ereignisse: nicht prüfbar (keine Ereignisdeckung nahe Grenzen)")
+        andere = [a for s, a in arten.items() if not s.startswith("ereignis_dauer")]
+        if andere and not any(a["pruefbar"] for a in andere):
+            gr.append("Tätigkeiten und Stillstand der Maschine: nicht prüfbar (keine Berichtsdeckung nahe Grenzen)")
         gr.append("Permutationstest möglich" if n >= MIN_EREIGNISSE_TEST else
                   f"unter {MIN_EREIGNISSE_TEST} Ringen mit Stillstand: Fälle beschreiben (D9.2 C)")
         st = MOEGLICH if n >= MIN_EREIGNISSE_TEST else EINGESCHRAENKT
-        fehlt = []
+        if arten and not any(a["pruefbar"] for a in arten.values()):
+            st = NICHT                                   # ML28: nichts nahe einer Grenze berichtet
+        fehlt = [] if st != NICHT else ["Berichte (Alarmprotokoll, Advance Report, Schichtbericht) für Ringe nahe "
+                                        "den Übergängen"]
     ablaeufe.append(_ablauf("z5_stillstaende", "Stillstände je Ring nahe den Übergängen", "Z5 · H05, H07",
                             "Phase 9 · D9.1–D9.3", "lernen: stillstaende (D9.2 C, D9.3 A)",
                             st, gr, fehlt))

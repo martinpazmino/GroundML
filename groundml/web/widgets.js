@@ -164,7 +164,7 @@ const WIDGETS = {
       el("dt", { text: "Sollwerte" }), el("dd", { text: m.sollwerte.join(", ") || "keine" }),
       el("dt", { text: "Anteile an der Ortsbrust" }), el("dd", { text: m.ortsbrust_anteile.length ? `${m.ortsbrust_anteile.length} Spalten` : "keine" }),
       el("dt", { text: "Belege" }), el("dd", { text: `${b.schichtberichte} Schichtberichte · ${b.ereignisse} Ereignisse` + (Object.keys(b.ereignis_klassen).length ? ` (${Object.entries(b.ereignis_klassen).map(([k, v]) => `${k} ${v}`).join(", ")})` : "") }),
-      el("dt", { text: "Stillstände" }), el("dd", { text: `${b.ringe_mit_stillstand} Ringe mit Stillstand · Deckung Schichtberichte ${anteil(b.schichtbericht_deckung)} · Vortriebsberichte ${anteil(b.bericht_deckung)}` }),
+      el("dt", { text: "Stillstände" }), el("dd", { text: `${b.ringe_mit_stillstand} Ringe mit Stillstand · Deckung Schichtberichte ${anteil(b.schichtbericht_deckung)} · Vortriebsberichte ${anteil(b.bericht_deckung)} · Ereignisberichte ${anteil(b.ereignis_deckung)}` + (b.deckung_nahe && Object.keys(b.deckung_nahe).length ? ` · nahe Grenzen: ${Object.entries(b.deckung_nahe).map(([k, v]) => `${k === "ereignis" ? "Ereignisse" : "Berichte"} ${anteil(v)}`).join(", ")}` : "") }),
       el("dt", { text: "Stützdruckband" }), el("dd", { text: ja(b.stuetzdruck_band) })));
 
     // 2. Was möglich ist

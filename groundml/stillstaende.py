@@ -3,13 +3,17 @@
 Die Ringtabelle von GroundTunnel (GT40, Woerterbuch 0.7/0.8) traegt je Ring die Minuten je Taetigkeit aus den
 Schichtberichten (``taetigkeit_dauer[...]``), je Ereignisklasse (``ereignis_dauer[...]``) und die Stillstandszeit aus
 dem Advance Report der Maschine (``maschinenbericht_stillstand``, GT42), dazu, ob der Ring in einem Schichtbericht
-(``schichtbericht_deckung``) oder einem Advance Report (``maschinenbericht_deckung``) steht. GroundML vergleicht je Art
+(``schichtbericht_deckung``) oder einem Advance Report (``maschinenbericht_deckung``) steht und ob ein Berichtszeitraum
+der Ereignisse ihn deckt (``ereignis_deckung``, GT46, Woerterbuch 0.10). GroundML vergleicht je Art
 die Ringe nahe einem Uebergang der Einheit des Laengsschnitts (``ortsbrust_einheit``) mit den Ringen in homogenen Zonen.
 
 Regeln, die vor dem Ergebnis feststehen (Vault, Procedure Plan Phase 9):
 - Gedeckt ist ein Ring mit Schichtbericht oder Advance Report. Ein Ring ohne Deckung ist fuer die Taetigkeiten und den
   Stillstand aus dem Advance Report «nicht berichtet», nie 0; ein Ring ohne Wert einer Art ebenso. Nicht berichtete
-  Ringe zaehlen weder nahe noch homogen.
+  Ringe zaehlen weder nahe noch homogen. Ereignisse sind berichtet, wo ``ereignis_deckung`` ja ist (ML28): ein Ring
+  ausserhalb jedes Alarmprotokolls ist nicht «0 min», sondern unbekannt.
+- Ist kein Ring nahe einem Uebergang fuer eine Art berichtet, ist diese Art «nicht prüfbar» (ML28): kein Test, kein p,
+  keine Werte nahe (leer statt 0); der Grund nennt die fehlende Deckung nahe den Grenzen.
 - Uebergang: die Einheit des Laengsschnitts wechselt zwischen zwei aufeinanderfolgenden Ringen (auch nach und von
   «gemischt»). Abstand in Ringen: 0 fuer die beiden Ringe an der Grenze.
 - Nahe heisst: Abstand < 5 Ringe (D9.3 A, Vorlauf von 5 Ringen); 10 Ringe als Empfindlichkeit (D9.3 B).
@@ -31,6 +35,7 @@ FENSTER = 5                                     # D9.3 A
 FENSTER_EMPFINDLICHKEIT = 10                    # D9.3 B
 MAX_FAELLE = 200
 EINHEIT = "ortsbrust_einheit"
+NICHT_PRUEFBAR = "nicht prüfbar"
 
 
 def _text(v) -> str | None:
@@ -44,11 +49,47 @@ def arten(ringtab: pd.DataFrame) -> list[str]:
 
 def berichtet(ringtab: pd.DataFrame, spalte: str) -> np.ndarray:
     """Je Ring: ist die Dauer dieser Art berichtet? Taetigkeiten und Stillstand aus dem Advance Report nur mit Deckung
-    durch einen Bericht (Schichtbericht oder Advance Report); Ereignisse, wenn ein Wert da ist."""
+    durch einen Bericht (Schichtbericht oder Advance Report); Ereignisse mit Deckung durch einen Berichtszeitraum der
+    Ereignisse (ereignis_deckung, ML28). Immer nur, wenn ein Wert da ist."""
     ok = pd.to_numeric(ringtab[spalte], errors="coerce").notna().to_numpy().copy()
-    if not spalte.startswith("ereignis_dauer"):
+    if spalte.startswith("ereignis_dauer"):
+        ok = ok & dl.ereignis_deckung(ringtab).to_numpy()
+    else:
         ok = ok & dl.bericht_deckung(ringtab).to_numpy()
     return ok
+
+
+def grund_nicht_pruefbar(spalte: str) -> str:
+    return ("keine Ereignisdeckung nahe Grenzen" if spalte.startswith("ereignis_dauer")
+            else "keine Berichtsdeckung nahe Grenzen")
+
+
+def pruefbarkeit(ringtab: pd.DataFrame, *, fenster: int = FENSTER) -> dict:
+    """Ohne zu rechnen: je Art berichtete Ringe, davon nahe einem Uebergang, und ob Z5 sie pruefen kann; dazu die
+    Anteile der gedeckten Ringe insgesamt und nahe den Uebergaengen (fuer analyse, ML28)."""
+    if EINHEIT not in ringtab.columns or not arten(ringtab):
+        return {"arten": {}}
+    r = _reihenfolge(ringtab)
+    abstand, wechsel = uebergaenge(r[EINHEIT])
+    mit_einheit = np.isfinite(abstand)
+    nahe = mit_einheit & (np.nan_to_num(abstand, nan=np.inf) < fenster)
+    out: dict = {"uebergaenge": len(wechsel), "ringe_nahe": int(nahe.sum()), "arten": {}, "deckung": {}}
+    for name, d in (("bericht", dl.bericht_deckung(r)), ("ereignis", dl.ereignis_deckung(r))):
+        spalte = "bericht_deckung" if name == "bericht" else dl.EREIGNIS_DECKUNG
+        if spalte == "bericht_deckung" and not any(c in r.columns for c in dl.DECKUNG):
+            continue
+        if spalte == dl.EREIGNIS_DECKUNG and spalte not in r.columns:
+            continue
+        d = d.to_numpy()
+        out["deckung"][name] = {"ringe": float(d.mean()) if len(d) else None,
+                                "nahe": float(d[nahe].mean()) if nahe.any() else None}
+    for spalte in arten(r):
+        ok = berichtet(r, spalte) & mit_einheit
+        n_nahe = int((ok & nahe).sum())
+        out["arten"][spalte] = {"berichtet": int(ok.sum()), "nahe_berichtet": n_nahe,
+                                "pruefbar": not wechsel or n_nahe > 0,          # ohne Uebergang: anderer Grund
+                                "grund": None if not wechsel or n_nahe else grund_nicht_pruefbar(spalte)}
+    return out
 
 
 def uebergaenge(einheit) -> tuple[np.ndarray, list[dict]]:
@@ -75,9 +116,10 @@ def _vergleich(minuten: np.ndarray, ok: np.ndarray, nahe: np.ndarray) -> dict:
     for name, maske in (("nahe", ok & nahe), ("homogen", ok & ~nahe)):
         m = minuten[maske]
         mit = int((m > 0).sum())
-        out[name] = {"ringe": int(maske.sum()), "ringe_mit": mit,
-                     "je_100_ringe": float(100 * mit / maske.sum()) if maske.sum() else None,
-                     "minuten": float(m.sum()), "minuten_je_ring": float(m.mean()) if maske.sum() else None}
+        leer = not maske.sum()                        # kein berichteter Ring: unbekannt, nicht 0 (ML28)
+        out[name] = {"ringe": int(maske.sum()), "ringe_mit": None if leer else mit,
+                     "je_100_ringe": None if leer else float(100 * mit / maske.sum()),
+                     "minuten": None if leer else float(m.sum()), "minuten_je_ring": None if leer else float(m.mean())}
     a, b = out["nahe"]["je_100_ringe"], out["homogen"]["je_100_ringe"]
     out["verhaeltnis"] = float(a / b) if a is not None and b else None
     return out
@@ -122,7 +164,10 @@ def auswerten(ringtab: pd.DataFrame, *, fenster: int = FENSTER,
               "test": f"zyklische Verschiebung entlang der Trasse ab {dl.MIN_EREIGNISSE_TEST} Ringen mit Stillstand "
                       "einer Art (D9.2 A), sonst Fälle beschreiben (D9.2 C)",
               "nicht_berichtet": ("Ringe ohne Schichtbericht und ohne Advance Report (Tätigkeiten, "
-                                  "Stillstand der Maschine) oder ohne Wert zählen nicht, nie als 0")}
+                                  "Stillstand der Maschine), Ringe außerhalb jedes Berichtszeitraums der Ereignisse "
+                                  "(ereignis_deckung) oder ohne Wert zählen nicht, nie als 0"),
+              "nicht_pruefbar": ("kein berichteter Ring nahe einem Übergang: nicht prüfbar, kein Test und keine "
+                                 "Werte nahe (ML28)")}
     if not spalten_arten:
         return {"profil": PROFIL, "arten": {}, "regeln": regeln,
                 "hinweis": "keine Stillstände je Ring in der Ringtabelle (GroundTunnel GT40)"}, {}
@@ -143,6 +188,10 @@ def auswerten(ringtab: pd.DataFrame, *, fenster: int = FENSTER,
             bericht[c] = float((r[c].map(_text) == "ja").mean())
     if any(c in r.columns for c in dl.DECKUNG):
         bericht["bericht_deckung"] = float(dl.bericht_deckung(r).mean())
+    if dl.EREIGNIS_DECKUNG in r.columns:
+        bericht[dl.EREIGNIS_DECKUNG] = float(dl.ereignis_deckung(r).mean())
+    deckung = pruefbarkeit(ringtab, fenster=fenster).get("deckung", {})
+    bericht["deckung_nahe"] = {k: v["nahe"] for k, v in deckung.items()}
     if not wechsel:
         bericht["hinweise"].append("keine Übergänge im Längsschnitt: nichts nahe einer Grenze zu vergleichen")
     faelle: list[dict] = []
@@ -163,7 +212,10 @@ def auswerten(ringtab: pd.DataFrame, *, fenster: int = FENSTER,
             a["abstand_grenze_median_m"] = float(np.nanmedian(g)) if np.isfinite(g).any() else None
             a["abstand_grenze_median_alle_m"] = (float(np.nanmedian(grenze[ok])) if np.isfinite(grenze[ok]).any()
                                                  else None)
-        if mit >= dl.MIN_EREIGNISSE_TEST and wechsel:
+        if wechsel and not (ok & nahe[fenster]).any():
+            a["auswertung"] = NICHT_PRUEFBAR             # ML28: nichts nahe einer Grenze berichtet, kein p
+            a["grund"] = grund_nicht_pruefbar(spalte)
+        elif mit >= dl.MIN_EREIGNISSE_TEST and wechsel:
             a["auswertung"] = "Test"
             a["test"] = permutationstest(minuten, ok, nahe[fenster])
             a["test_empfindlichkeit"] = permutationstest(minuten, ok, nahe[empfindlichkeit])
@@ -178,6 +230,13 @@ def auswerten(ringtab: pd.DataFrame, *, fenster: int = FENSTER,
                            "abstand_grenze_m": None if grenze is None else grenze[i],
                            "nahe": bool(nahe[fenster][i]), "nahe_empfindlichkeit": bool(nahe[empfindlichkeit][i]),
                            "uebergang": _naechster(i, wechsel)})
+    ereignis_arten = [s for s in bericht["arten"] if s.startswith("ereignis_dauer")]
+    if ereignis_arten and all(bericht["arten"][s]["auswertung"] == NICHT_PRUEFBAR for s in ereignis_arten):
+        bericht["hinweise"].append("Z5 Ereignisse: nicht prüfbar (keine Ereignisdeckung nahe Grenzen)")
+    andere = [s for s in bericht["arten"] if s not in ereignis_arten]
+    if andere and all(bericht["arten"][s]["auswertung"] == NICHT_PRUEFBAR for s in andere):
+        bericht["hinweise"].append("Z5 Tätigkeiten und Stillstand der Maschine: nicht prüfbar (keine Berichtsdeckung "
+                                   "nahe Grenzen)")
     faelle.sort(key=lambda f: (f["station"] if np.isfinite(f["station"]) else np.inf, f["art"]))
     bericht["faelle_gesamt"] = len(faelle)
     bericht["faelle"] = faelle[:MAX_FAELLE]
@@ -210,7 +269,9 @@ def text(bericht: dict) -> list[str]:
             return "–" if x["je_100_ringe"] is None else f"{x['je_100_ringe']:.1f}"
         teil = (f"    {spalte}: {a['ringe_mit']} Ringe mit, {a['nicht_berichtet']} nicht berichtet; je 100 Ringe "
                 f"nahe {rate(v['nahe'])} / homogen {rate(v['homogen'])}")
-        if a["auswertung"] == "Test" and a["test"]["p"] is not None:
+        if a["auswertung"] == NICHT_PRUEFBAR:
+            teil = f"    {spalte}: {NICHT_PRUEFBAR} ({a['grund']}); {a['berichtet']} Ringe berichtet"
+        elif a["auswertung"] == "Test" and a["test"]["p"] is not None:
             teil += f"; zyklische Verschiebung p = {a['test']['p']:.3f}"
         else:
             teil += " (beschreibend)"
