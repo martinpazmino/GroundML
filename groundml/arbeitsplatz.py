@@ -274,6 +274,7 @@ class Arbeitsplatz:
         ref = tb.referenz(fenster, self.w, halbbreite=halbbreite, herkunft=p.herkunft("ground-model"),
                           ohne_ungepruefte=ohne_ungepruefte)
         aus = {a["fenster_id"]: a["grund"] for a in ref.ausgeschlossen}
+        einzel = set() if ref.einzelfaelle is None else set(ref.einzelfaelle["fenster_id"].astype(str))
         status = {k: v.get("geprueft") for k, v in (p.herkunft("ground-model").get("bohrungen") or {}).items()}
         d = fenster[np.isclose(pd.to_numeric(fenster["halbbreite"], errors="coerce"), halbbreite)]
         zeilen = []
@@ -283,7 +284,7 @@ class Arbeitsplatz:
                            "versatz": _zahl(z.get("versatz")), "ringe_gueltig": _zahl(z.get("ringe_gueltig")),
                            "beobachtet": None if pd.isna(z.get(tb.KLASSE)) else str(z.get(tb.KLASSE)),
                            "laengsschnitt": None if pd.isna(z.get(tb.BASELINE)) else str(z.get(tb.BASELINE)),
-                           "referenz": fid not in aus, "grund": aus.get(fid),
+                           "referenz": fid not in aus, "grund": aus.get(fid), "einzelfall": fid in einzel,
                            "geprueft": status.get(str(z[tb.GRUPPE]))})
         st = pd.to_numeric(ringe.get("station_schneidrad", ringe.get("station_ring")), errors="coerce")
         return {

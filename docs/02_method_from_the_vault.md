@@ -87,10 +87,16 @@ Code: [`tabellen.rollen`](../groundml/tabellen.py) raises `LeckageFehler`. Vault
   (it may also be a Bohrung whose own window was excluded, e.g. for its offset: the section is drawn from all). The
   section as drawn is reported but marked as not independent and is not a hurdle (ML3).
 - **Third hurdle, the planner's interpolation** (ML29, GroundTunnel GT47): the layers **interpolated linearly between
-  the two neighbouring Bohrungen without the held-out one** (neighbours within the offset limit; at the edge the one
-  neighbour continues horizontally), then the face-area weighting and the 75 % rule. This is how a static
+  the two neighbouring Bohrungen without the held-out one** (neighbours from all Bohrungen, like a drawn section, so
+  the hurdle does not change with the offset limit; at the edge the one neighbour continues horizontally), then the face-area weighting and the 75 % rule. This is how a static
   calculation or a drawn section interpolates between two Bohrungen (midterm 2026-12-16: compare own interpolation,
   static calculation and sensor data). Used only when the package has `interpolation_einheit`; otherwise a hint.
+- **Only learnable classes are scored** (ML29b): a class with windows at a single Bohrung is missing from the learning
+  part exactly when it is tested, so no model can ever hit it, while its one window moves the balanced accuracy by 1/k.
+  Such windows leave the reference table and are reported one by one (`einzelfaelle`: observed unit, what the
+  interpolation, the section and each model say there, and whether the window lies inside the applicability domain).
+  The composition of the face (shares, §7) and the expectation bands keep them. With fewer than two learnable classes
+  nothing is taken out and a hint says that the evaluation says nothing about the ground.
 - **Metrics** (D7.5, F11): balanced accuracy and macro-F1 as the main measures, Cohen's κ, the Brier score for
   calibration, recall per class; each with a 95 % bootstrap interval **over Bohrungen** (Decision Log 2026-11-06:
   definition of "level of confidence").

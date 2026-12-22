@@ -24,7 +24,7 @@ from groundml.bewertung import LDALearner
 @pytest.fixture(scope="module")
 def m5(p00_paket, referenz):
     rt = p00_paket.tabelle("ringtabelle")
-    band, spalten = ln._band(rt, p00_paket.tabelle("bohrungsfenster"), referenz.tabelle, p00_paket, halbbreite=5.0)
+    band, spalten = ln._band(rt, p00_paket.tabelle("bohrungsfenster"), referenz, p00_paket, halbbreite=5.0)
     return band, spalten, rt
 
 

@@ -15,6 +15,10 @@
     It is left out with a hint (`bewerten`) or listed under `nicht_bewertet` (offset study, part b).
   - offset study: part a evaluates a limit only with two learnable classes (each at ≥ 2 Bohrungen); part d uses only
     Bohrungen that describe the face (two Bohrungen ending above the face counted as "the same unit" before).
+  - **classes at a single Bohrung are not scored** but reported one by one (`einzelfaelle` in `lernen`, table in the
+    widget Konfusionsmatrix, chip *Einzelfall* in Ground-Paket): no model can hit them in leave-one-borehole-out, and
+    one window moved the balanced accuracy by 1/k; the composition and the bands still use them;
+  - Data Dictionary and schema are always checked out with LF, the widget Ground-Paket fits 800 px again.
 - **Event coverage in Z5** (ML28, Data Dictionary 0.10.0, GroundTunnel GT46, [docs/02 §10](docs/02_method_from_the_vault.md)):
   event minutes count only on rings covered by a report period (`ereignis_deckung`); without a covered ring near a
   transition a kind is *nicht prüfbar (keine Ereignisdeckung nahe Grenzen)* in `lernen` and `analyse`, without p and

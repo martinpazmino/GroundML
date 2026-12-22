@@ -119,8 +119,11 @@ def referenz_erweitert(fenster, w, *, halbbreite, merkmale, lerner, gitter, boot
             out.append({**z, "fehler": str(e)})
             continue
         tab = ref.tabelle
-        z.update({"fenster": len(tab), "bohrungen": int(len(np.unique(tab.get_column(tb.GRUPPE)))),
-                  "klassen": _klassen(tab)})
+        einzel = {} if ref.einzelfaelle is None else {
+            k: {"fenster": len(g), "bohrungen": int(g[tb.GRUPPE].nunique())} for k, g in ref.einzelfaelle.groupby(tb.KLASSE)}
+        z.update({"fenster": len(tab) + sum(k["fenster"] for k in einzel.values()), "fenster_bewertet": len(tab),
+                  "bohrungen": int(len(np.unique(tab.get_column(tb.GRUPPE)))),        # der bewerteten Fenster
+                  "klassen": {**_klassen(tab), **einzel}})
         z["lernbare_klassen"] = [c for c, k in z["klassen"].items() if k["bohrungen"] >= 2]
         if len(z["lernbare_klassen"]) < 2 or z["bohrungen"] < 3:
             # eine Klasse an nur einer Bohrung ist im leave-one-borehole-out nie lernbar: mit weniger als zwei
@@ -354,7 +357,8 @@ def text(bericht: dict) -> list[str]:
                     default=None)
         modell = (f"bestes Modell {beste['balanced_accuracy']:.2f} [{_zahl(beste['lo'])}, {_zahl(beste['hi'])}]"
                   if beste else "kein Modell bewertbar")
-        zeilen.append(f"   {z['name']:>12}: {z['fenster']} Fenster, {z['bohrungen']} Bohrungen, "
+        zeilen.append(f"   {z['name']:>12}: {z['fenster']} Fenster, {z['fenster_bewertet']} bewertet an "
+                      f"{z['bohrungen']} Bohrungen, "
                       f"{len(z['lernbare_klassen'])} lernbare Klassen; {modell}, Hürde {z['huerde']:.2f}, "
                       f"gewählt: {z['gewaehlt']}")
     b = bericht["b_lernen_weiter"]
