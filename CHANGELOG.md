@@ -6,6 +6,8 @@
   the model stand the difference to the best hurdle with interval and p, the evaluation without support pressure, the
   hurdle with the really nearest Bohrung, the runs outside the band expected by chance, the pairs of classes with enough
   windows, and what the run was calculated with (`lauf`).
+- **One verdict per package** (ML30): unknown Themen and a `created` without date or time zone are findings, as in
+  GroundTunnel; `tests/test_paketvertrag.py` holds the same cases in both repositories.
 - **Corrected** (ML30): rings without measurements no longer get a class inside the area of applicability; a baseline
   that names a unit outside the reference keeps that name in report and confusion matrix (its macro-F1 and κ no longer
   depend on the order of the classes); the offset study compares every limit on the same windows and does not stop when a

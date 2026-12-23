@@ -62,6 +62,13 @@ def pruefen(manifest: dict, ordner: Path | None, w: Woerterbuch | None = None) -
         return befunde
     if not w.passt(manifest["dictionary"]):
         befunde.append(f"dictionary: {manifest['dictionary']} passt nicht zu {w.kennung} (GroundML)")
+    try:
+        if datetime.fromisoformat(manifest["created"].replace("Z", "+00:00")).tzinfo is None:
+            befunde.append("created: ohne Zeitzone")
+    except ValueError:
+        befunde.append(f"created: kein Zeitpunkt nach ISO 8601: {manifest['created']!r}")
+    befunde += [f"files/{f['path']}: unbekanntes Thema {f['thema']!r}" for f in manifest["files"]
+                if "thema" in f and f["thema"] not in {t["id"] for t in w.daten["themen"]}]
     if manifest["next"] == manifest["from"]:
         befunde.append("next ist dieselbe App wie from")
     if ordner is not None:
@@ -72,7 +79,7 @@ def pruefen(manifest: dict, ordner: Path | None, w: Woerterbuch | None = None) -
             elif "sha256" in f and sha256_datei(p) != f["sha256"]:
                 befunde.append(f"files/{f['path']}: sha256 stimmt nicht")
         for e in manifest["inherits"]:
-            if re.match(r"^[a-z]+://", e["manifest"]):
+            if "://" in e["manifest"]:
                 continue                                         # entfernt: prueft, wer es holt
             if unsicherer_pfad(e["manifest"]):
                 befunde.append(f"inherits: unsicherer Pfad {e['manifest']!r}")
