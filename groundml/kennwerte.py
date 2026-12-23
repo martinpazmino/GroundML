@@ -57,7 +57,11 @@ def effektstaerken(fenster: pd.DataFrame, merkmale: list[str], klasse: str, *, b
         if paare:
             staerkstes = max(paare, key=lambda p: abs(p["delta"]))
             getrennt = sum(1 for p in paare if p["lo"] > 0 or p["hi"] < 0)
-            zeilen.append({"merkmal": m, "mittel_abs_delta": float(np.mean([abs(p["delta"]) for p in paare])),
+            # Bei sehr kleinen Klassen zeigt der Bootstrap keine Unsicherheit (volle Trennung gibt [1, 1]): belastbar ist
+            # ein Paar erst, wenn der exakte Rangtest bei diesen Umfaengen ueberhaupt unter 5 % kommen kann (ML30)
+            belastbar = sum(1 for p in paare if (p["lo"] > 0 or p["hi"] < 0)
+                            and 2 / math.comb(p["n_a"] + p["n_b"], p["n_a"]) < 0.05)
+            zeilen.append({"merkmal": m, "getrennt_belastbar": belastbar, "mittel_abs_delta": float(np.mean([abs(p["delta"]) for p in paare])),
                            "max_abs_delta": abs(staerkstes["delta"]), "getrennte_paare": getrennt,
                            "paare_n": len(paare), "getrennt_alle": getrennt == len(paare), "paare": paare})
     zeilen.sort(key=lambda z: -z["mittel_abs_delta"])

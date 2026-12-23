@@ -129,6 +129,17 @@ def _ausgabe(b: dict) -> None:
         marke = "★" if z["gewaehlt"] else "·"
         print(f"  {marke} {z['modell']:48} balanced accuracy {z['balanced_accuracy']:.2f} "
               f"[{z['balanced_accuracy_lo']:.2f}–{z['balanced_accuracy_hi']:.2f}]  κ {z['kappa']:.2f}")
+    g = b.get("gegen_huerde")
+    if g and b["gewaehlt"]:
+        z = g["modelle"][b["gewaehlt"]]
+        print(f"  gegen {g['huerde']}: {z['unterschied']:+.2f} [{z['lo']:+.2f}, {z['hi']:+.2f}], p = {g['p']:.3f}")
+    for x in b.get("einordnung", []):
+        print(f"  ○ {x}")
+    o = b.get("ohne_stuetzdruck")
+    if o:
+        print("  ohne Stützdruck: " + ", ".join(f"{z['modell'].split(' (')[0]} {z['balanced_accuracy']:.2f}"
+                                               for z in o["bewertung"] if not z["baseline"])
+              + f"; gewählt: {o['gewaehlt'] or 'keins'}")
     if "konform" in b:
         k = b["konform"]
         print(f"  konforme Mengen: Soll {k['soll']:.0%}, LOBO-Abdeckung {k['abdeckung']:.0%}, "
@@ -140,6 +151,10 @@ def _ausgabe(b: dict) -> None:
     if b.get("stillstaende"):
         from .stillstaende import text
         for zeile in text(b["stillstaende"]):
+            print(f"  {zeile}")
+    if (b.get("stuetzdruck_haltung") or {}).get("moeglich"):
+        from .haltung import text as haltung_text
+        for zeile in haltung_text(b["stuetzdruck_haltung"]):
             print(f"  {zeile}")
     for h in b["hinweise"]:
         print(f"  ⚑ {h}")

@@ -64,19 +64,21 @@ function waldDiagramm(container, zeilen) {
 
 /* Konfusionsmatrix: Fenster je beobachteter (Zeile) und vorhergesagter (Spalte) Klasse; eine Farbe, hell = viele. */
 function konfusionsMatrix(container, klassen, wahr, vorh, fenster, anteil) {
-  const k = klassen.length, links = 150, oben = 70;
-  const zelle = Math.max(44, Math.min(84, Math.floor((breiteVon(container) - links - 20) / k)));
-  const W = links + k * zelle + 10, H = oben + k * zelle + 10;
-  const zaehl = klassen.map(() => klassen.map(() => []));
-  wahr.forEach((w, i) => { const a = klassen.indexOf(w), b = klassen.indexOf(vorh[i]); if (a >= 0 && b >= 0) zaehl[a][b].push(i); });
+  // Eine Baseline kann eine Einheit nennen, die keine Klasse der Referenz ist: eigene Spalte, nie eine der Klassen (ML30)
+  const ANDERE = "andere Einheit", spalten = vorh.some((v) => !klassen.includes(v)) ? [...klassen, ANDERE] : klassen;
+  const k = klassen.length, ks = spalten.length, links = 150, oben = 70;
+  const zelle = Math.max(44, Math.min(84, Math.floor((breiteVon(container) - links - 20) / ks)));
+  const W = links + ks * zelle + 10, H = oben + k * zelle + 10;
+  const zaehl = klassen.map(() => spalten.map(() => []));
+  wahr.forEach((w, i) => { const a = klassen.indexOf(w), b = klassen.includes(vorh[i]) ? klassen.indexOf(vorh[i]) : k; if (a >= 0) zaehl[a][b].push(i); });
   const max = Math.max(1, ...zaehl.flat().map((z) => z.length));
   const leer = farbe("--flaeche-2");
   const tief = [14, 61, 126], hoch = [132, 185, 243];          // #0e3d7e → #84b9f3 (eine Farbe, hell = viele)
   const ton = (t) => `rgb(${tief.map((v, j) => Math.round(v + (hoch[j] - v) * t)).join(",")})`;
   const s = svg("svg", { klasse: "diagramm", viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img", "aria-label": "Konfusionsmatrix" });
-  s.append(svg("text", { x: links + (k * zelle) / 2, y: 14, "text-anchor": "middle", klasse: "stark", text: "vorhergesagt →" }));
+  s.append(svg("text", { x: links + (ks * zelle) / 2, y: 14, "text-anchor": "middle", klasse: "stark", text: "vorhergesagt →" }));
   s.append(svg("text", { x: 8, y: oben - 8, klasse: "stark", text: "beobachtet ↓" }));
-  klassen.forEach((c, j) => {
+  spalten.forEach((c, j) => {
     const g = svg("g", { transform: `translate(${links + j * zelle + zelle / 2},${oben - 10}) rotate(-28)` });
     g.append(svg("text", { "text-anchor": "start", text: c.length > 16 ? c.slice(0, 15) + "…" : c }));
     s.append(g);
@@ -85,7 +87,7 @@ function konfusionsMatrix(container, klassen, wahr, vorh, fenster, anteil) {
     s.append(svg("rect", { x: 8, y: oben + i * zelle + zelle / 2 - 5, width: 10, height: 10, rx: 2, fill: klassenFarbe(c, klassen) }));
     s.append(svg("text", { x: 24, y: oben + i * zelle + zelle / 2 + 4, klasse: "stark", text: c.length > 17 ? c.slice(0, 16) + "…" : c }));
     const zeilenSumme = zaehl[i].reduce((a, z) => a + z.length, 0);
-    klassen.forEach((d, j) => {
+    spalten.forEach((d, j) => {
       const n = zaehl[i][j].length, t = n / max;
       const x0 = links + j * zelle, y0 = oben + i * zelle;
       const r = svg("rect", { x: x0 + 1, y: y0 + 1, width: zelle - 2, height: zelle - 2, rx: 4, fill: n ? ton(t) : leer, tabindex: 0 });

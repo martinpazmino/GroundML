@@ -127,8 +127,9 @@ F12, H09.
 
 - **Conformal sets** (D7.6 B): non-conformity 1 − p(observed class) from the leave-one-borehole-out probabilities;
   a ring gets every class whose non-conformity is within the threshold for the error rate α (0.2). Coverage holds for
-  exchangeable data; neighbouring rings are not, so it is **measured** by leave-one-borehole-out (each Bohrung with the
-  threshold of the others). On P00: target 80 %, measured 82 %.
+  exchangeable data; neighbouring rings are not. The report gives the coverage by leave-one-borehole-out (each Bohrung with the
+  threshold of the others) with its exact 95 % interval. With one window per Bohrung this number follows almost only
+  from the number of windows (P00: 14 of 17 = 82 % for every seed): it checks the calculation, **not the model** (ML30).
 - **Area of applicability** (D7.7; Meyer & Pebesma 2021, simplified): distance of a ring to the nearest window in the
   standardised feature space, **each feature weighted by its permutation importance**, divided by the mean distance
   between windows; threshold = 95 % quantile of the windows against the other Bohrungen. Rings beyond it are not

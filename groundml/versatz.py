@@ -166,15 +166,33 @@ def lernen_weiter(fenster, w, *, halbbreite, merkmale, lerner, gitter, bootstrap
         out["fehler"] = "die Testmenge hat weniger als drei Bohrungen oder zwei Klassen"
         return out
     alle = {bw.MEHRHEIT: MajorityLearner(), **lerner}
+    # Nur Bohrungen, die jede vergleichbare Grenze vorhersagen kann: sonst zaehlte jede Grenze andere Fenster (ML30).
+    # Eine Grenze, die fuer keine oder zu wenige Testbohrungen Lerndaten hat, steht mit Grund da.
+    def lernbar(grenze) -> set:
+        l = np.isnan(v) | (v <= (np.inf if grenze is None else grenze))
+        return {g for g in test_bohrungen if (l & (gruppen != g)).sum() >= 3 and len(np.unique(wahr[l & (gruppen != g)])) >= 2}
+    je_grenze = {g: lernbar(g) for g in gitter}
+    genug = [s for s in je_grenze.values() if len(s) >= max(3, 0.8 * len(test_bohrungen))]
+    gemeinsam = sorted(set.intersection(*genug)) if genug else []
+    out["testmenge"]["bohrungen_verglichen"] = len(gemeinsam)
+    if len(gemeinsam) < 3 or len(np.unique(wahr[test & np.isin(gruppen, gemeinsam)])) < 2:
+        out["fehler"] = "keine Grenze hat genug Lerndaten für drei gemeinsame Testbohrungen"
+        return out
+    test = test & np.isin(gruppen, gemeinsam)
     for grenze in gitter:
         melden(f"b {_name(grenze)}")
+        if not set(gemeinsam) <= je_grenze[grenze]:
+            out["grenzen"].append({"grenze_m": grenze, "name": _name(grenze), "bewertung": [],
+                                   "fehler": f"Lerndaten nur für {len(je_grenze[grenze])} von {len(test_bohrungen)} "
+                                             "Testbohrungen: nicht vergleichbar"})
+            continue
         lern = np.isnan(v) | (v <= (np.inf if grenze is None else grenze))
         z = {"grenze_m": grenze, "name": _name(grenze), "lernfenster_max": int(lern.sum()),
              "lernbohrungen_max": int(len(set(gruppen[lern])))}
         vorh = {n: np.full(len(tab), -1) for n in alle}
         proba = {n: np.zeros((len(tab), k)) for n in alle}
         uebersprungen, fehler = 0, {}
-        for g in test_bohrungen:
+        for g in gemeinsam:
             ti = np.flatnonzero(test & (gruppen == g))
             li = np.flatnonzero(lern & (gruppen != g))
             if len(li) < 3 or len(np.unique(wahr[li])) < 2:
@@ -191,6 +209,7 @@ def lernen_weiter(fenster, w, *, halbbreite, merkmale, lerner, gitter, bootstrap
                 vorh[n][ti], proba[n][ti] = werte, p
         maske = test & (vorh[bw.MEHRHEIT] >= 0)
         z["folds_ohne_lerndaten"] = uebersprungen
+        z["fenster_bewertet"] = int(maske.sum())
         z["bewertung"] = []
         if fehler:
             z["nicht_bewertet"] = fehler
@@ -213,11 +232,10 @@ def lernen_weiter(fenster, w, *, halbbreite, merkmale, lerner, gitter, bootstrap
         huerden.append((bw.INTERPOLATION, bw._interpolation(tab, ti, klassen)))
     out["huerden"] = []
     for n, vb in huerden:
-        vb_eff = np.where(vb < 0, (wahr[ti] + 1) % k, vb)
         p = np.zeros((len(ti), k))
-        p[np.arange(len(ti)), vb_eff] = 1.0
-        m = bw._metriken(wahr[ti], vb_eff, p, k)
-        iv, _ = bw._bootstrap(wahr[ti], vb_eff, p, gruppen[ti], k, bootstrap, seed)
+        p[vb >= 0, vb[vb >= 0]] = 1.0
+        m = bw._metriken(wahr[ti], vb, p, k)
+        iv, _ = bw._bootstrap(wahr[ti], vb, p, gruppen[ti], k, bootstrap, seed)
         out["huerden"].append({"modell": n, "balanced_accuracy": m["balanced_accuracy"],
                                "lo": iv["balanced_accuracy"][0], "hi": iv["balanced_accuracy"][1]})
     return out
@@ -348,7 +366,8 @@ def text(bericht: dict) -> list[str]:
     """Kurzfassung fuer die Kommandozeile."""
     if not bericht.get("moeglich"):
         return [f"Versatzstudie nicht möglich: {bericht.get('grund')}"]
-    zeilen = ["a) Referenz je Grenze (Testmenge ändert sich mit):"]
+    regel = "Die Grenze wird nie nach diesen Zahlen gewählt; sie wird vor dem letzten Lauf festgelegt."
+    zeilen = ["a) Referenz je Grenze (Testmenge ändert sich mit, die Zeilen sind keine Rangliste):"]
     for z in bericht["a_referenz_erweitert"]:
         if "fehler" in z:
             zeilen.append(f"   {z['name']:>12}: {z['fehler']}")
@@ -359,8 +378,7 @@ def text(bericht: dict) -> list[str]:
                   if beste else "kein Modell bewertbar")
         zeilen.append(f"   {z['name']:>12}: {z['fenster']} Fenster, {z['fenster_bewertet']} bewertet an "
                       f"{z['bohrungen']} Bohrungen, "
-                      f"{len(z['lernbare_klassen'])} lernbare Klassen; {modell}, Hürde {z['huerde']:.2f}, "
-                      f"gewählt: {z['gewaehlt']}")
+                      f"{len(z['lernbare_klassen'])} lernbare Klassen; {modell}, Hürde {z['huerde']:.2f}")
     b = bericht["b_lernen_weiter"]
     if "fehler" in b:
         zeilen.append(f"b) {b['fehler']}")
@@ -370,6 +388,9 @@ def text(bericht: dict) -> list[str]:
                       f"{t['bohrungen']} Bohrungen); Hürden: "
                       + ", ".join(f"{h['modell']} {h['balanced_accuracy']:.2f}" for h in b["huerden"]))
         for z in b["grenzen"]:
+            if "fehler" in z:
+                zeilen.append(f"   lernen {z['name']:>12}: {z['fehler']}")
+                continue
             zeilen.append(f"   lernen {z['name']:>12}: " + ", ".join(
                 f"{r['modell'].split(' (')[0]} {r['balanced_accuracy']:.2f}" for r in z["bewertung"])
                 + (f"; nicht bewertet: {', '.join(z['nicht_bewertet'])}" if z.get("nicht_bewertet") else ""))
@@ -380,4 +401,5 @@ def text(bericht: dict) -> list[str]:
         for z in d["baender"]:
             iv = f" [{z['lo']:.2f}, {z['hi']:.2f}]" if z["lo"] is not None else ""
             zeilen.append(f"   {z['band']:>10}: {z['gleich']:.2f}{iv} aus {z['paare']} Paaren")
+    zeilen.append(regel)
     return zeilen

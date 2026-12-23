@@ -24,14 +24,14 @@ def mit_vorhersage(ringe: Table, r: dict) -> Table:
     vor = DiscreteVariable("vorhersage", values=tuple(klassen))
     neu = [vor] + [ContinuousVariable(f"p[{c}]") for c in klassen] + \
           [StringVariable("konforme_menge"), ContinuousVariable("di"), DiscreteVariable("anwendbar", values=("nein", "ja"))]
-    spalten = [[klassen.index(v) for v in r["vorhersage"]], *[r["proba"][:, j] for j in range(len(klassen))],
+    spalten = [[np.nan if v is None else klassen.index(v) for v in r["vorhersage"]], *[r["proba"][:, j] for j in range(len(klassen))],
                [" | ".join(m) for m in r["mengen"]], r["anwendbarkeit"]["di"],
                r["anwendbarkeit"]["innen"].astype(float)]
     if tb.BASELINE in ringe.domain:
         neu.append(DiscreteVariable("wie_laengsschnitt", values=("nein", "ja")))
         b = ringe.domain[tb.BASELINE]
         werte = [b.values[int(x)] if not np.isnan(x) else None for x in ringe.get_column(tb.BASELINE)]
-        spalten.append([float(v == w) if w is not None else np.nan for v, w in zip(r["vorhersage"], werte)])
+        spalten.append([float(v == w) if w is not None and v is not None else np.nan for v, w in zip(r["vorhersage"], werte)])
     domain = Domain(ringe.domain.attributes, ringe.domain.class_vars, ringe.domain.metas + tuple(neu))
     M = np.empty((len(ringe), len(domain.metas)), dtype=object)
     M[:, :len(ringe.domain.metas)] = ringe.metas
@@ -72,6 +72,9 @@ class OWGroundVorhersage(OWWidget):
     class Error(OWWidget.Error):
         rechnen = Msg("{}")
 
+    class Warning(OWWidget.Warning):
+        huerde = Msg("Hürde hier nicht geprüft: ob dieses Modell die Baselines schlägt, zeigt Ground-Bewertung")
+
     alpha_index: int = Setting(1)
 
     def __init__(self):
@@ -99,6 +102,7 @@ class OWGroundVorhersage(OWWidget):
 
     def rechnen(self):
         self.Error.clear()
+        self.Warning.clear()
         if self.referenz is None or self.ringe is None:
             self.infotext.setText("Referenz und Ringe anschließen.")
             self.Outputs.vorhersage.send(None)
@@ -118,6 +122,7 @@ class OWGroundVorhersage(OWWidget):
                               f"{int(r['anwendbarkeit']['innen'].sum())} im Bereich der Anwendbarkeit.\n"
                               f"Konforme Mengen: Soll {a['soll']:.0%}, LOBO-Abdeckung {a['abdeckung']:.0%}, "
                               f"mittlere Größe {a['mittlere_groesse']:.1f}.")
+        self.Warning.huerde()                      # die Seite sagt ohne Modell ueber der Huerde nichts vorher, dieses Widget schon
         self.Outputs.vorhersage.send(aus)
         if tb.BASELINE in self.ringe.domain and "abstand_bohrung" in self.ringe.domain:
             b = self.ringe.domain[tb.BASELINE]

@@ -68,6 +68,10 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
             erwartet = "Basic " + base64.b64encode(f"{benutzer}:{passwort}".encode()).decode()
             if not hmac.compare_digest(kopf.encode(), erwartet.encode()):
                 return Response(status_code=401, headers={"WWW-Authenticate": 'Basic realm="GroundML"'})
+        # Schreiben nur von der eigenen Seite: der Browser nennt die Herkunft; curl und Skripte senden den Kopf nicht
+        if (request.method not in ("GET", "HEAD", "OPTIONS")
+                and request.headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none")):
+            return JSONResponse({"detail": "Schreiben ist nur von der Seite von GroundML erlaubt"}, status_code=403)
         antwort = await call_next(request)
         # Seite und Skripte jedes Mal pruefen (ETag): nach einem Update zeigt der Browser sonst die alte Seite
         if request.url.path == "/" or request.url.path.startswith("/static/"):
