@@ -152,10 +152,12 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
             raise _fehler(e, 422) from e
 
     @app.delete("/api/paket/{id}")
-    def paket_entfernen(id: str) -> dict:
+    def paket_entfernen(id: str, laeufe: bool = False) -> dict:
         paket_oder_404(id)
-        ap.paket_entfernen(id)
-        return {"entfernt": id}
+        try:
+            return ap.paket_entfernen(id, mit_laeufen=laeufe)
+        except ArbeitsplatzFehler as e:
+            raise _fehler(e, 409) from e
 
     # --- Laeufe ---------------------------------------------------------------------------------------------------
     @app.post("/api/paket/{id}/lauf")
@@ -214,4 +216,6 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
 
 def starten(port: int = 8700, host: str = "127.0.0.1", arbeit: str | None = None) -> None:
     import uvicorn
+    if host not in ("127.0.0.1", "localhost", "::1") and not os.environ.get("GROUNDML_PASSWORT"):
+        print("Achtung: im Netz erreichbar, aber ohne GROUNDML_PASSWORT - jeder kann die Daten sehen und aendern.")
     uvicorn.run(app_bauen(arbeit), host=host, port=port)

@@ -90,6 +90,8 @@ def auswerten(ringtab: pd.DataFrame, *, fenster: int = FENSTER,
             "regel": f"nahe = < {fenster} Ringe zum Wechsel der Einheit des Längsschnitts (Empfindlichkeit "
                      f"{empfindlichkeit}); Median nahe − homogen; p aus allen zyklischen Verschiebungen, einseitig "
                      "(schlechter gehalten nahe)",
+            "mehrfach": f"{2 * len(da)} Vergleiche ({len(da)} Größen, zwei Fenster), p nicht für die Anzahl korrigiert: "
+                        "ohne eine vorher festgelegte Hauptgröße erkundend",
             "groessen": _vergleich(r, da, abstand, fenster),
             "empfindlichkeit": _vergleich(r, da, abstand, empfindlichkeit)}
 
@@ -106,4 +108,6 @@ def text(bericht: dict) -> list[str]:
         e = bericht.get("empfindlichkeit", {}).get(g, {})
         pe = f"; mit {bericht['empfindlichkeit_ringe']} Ringen p = {e['p']:.3f}" if e.get("p") is not None else ""
         zeilen.append(f"   {g}: nahe {mn}, homogen {mh}{p}{pe}")
+    if bericht.get("mehrfach"):
+        zeilen.append(f"   {bericht['mehrfach']}")
     return zeilen

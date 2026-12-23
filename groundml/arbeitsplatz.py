@@ -232,11 +232,22 @@ class Arbeitsplatz:
     def paket(self, id: str) -> pk.Paket:
         return pk.lesen(self._manifest(id), self.w)
 
-    def paket_entfernen(self, id: str) -> None:
+    def paket_entfernen(self, id: str, mit_laeufen: bool = False) -> dict:
+        """Paket loeschen. Jeder Lauf traegt eine volle Kopie der Eingangsdaten: mit_laeufen loescht auch sie, sonst nennt
+        die Antwort die Laeufe, in denen die Daten noch liegen (ML30)."""
         ordner = self._paketordner(id)
         if not ordner.is_dir():
             raise FileNotFoundError(id)
+        laeufe = [z for z in self.laeufe(id)]
+        if mit_laeufen and any(z["zustand"] in ("wartet", "laeuft") for z in laeufe):
+            raise ArbeitsplatzFehler("ein Lauf mit diesem Paket rechnet noch")
         shutil.rmtree(ordner)
+        if not mit_laeufen:
+            return {"entfernt": id, "daten_noch_in_laeufen": [z["id"] for z in laeufe]}
+        for z in laeufe:
+            shutil.rmtree(self._laufordner(z["id"]), ignore_errors=True)
+            self._laeufe.pop(z["id"], None)
+        return {"entfernt": id, "daten_noch_in_laeufen": []}
 
     def pakete(self) -> list[dict]:
         ordner = self.wurzel / "pakete"

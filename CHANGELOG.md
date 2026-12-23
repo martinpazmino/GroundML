@@ -10,7 +10,9 @@
   that names a unit outside the reference keeps that name in report and confusion matrix (its macro-F1 and κ no longer
   depend on the order of the classes); the offset study compares every limit on the same windows and does not stop when a
   limit has no learning data; damaged or self-inheriting packages give a finding; findings of inherited packages are
-  named; writing requests from other sites are refused; the widget Ground-Vorhersage says that it does not check the hurdle.
+  named; the normalised band needs two Bohrungen like the raw one and gives no residual for a class outside the
+  reference; several tests side by side are named as such; deleting a package names the runs that still hold its data
+  (`?laeufe=true` deletes them); writing requests from other sites are refused; the widget Ground-Vorhersage says that it does not check the hurdle.
 - **After the thesis midterm** (ML29, Data Dictionary 0.11.0, GroundTunnel GT47, [docs/02 §3, §11–§13](docs/02_method_from_the_vault.md)):
   - `python -m groundml versatz <paket>`: offset study in four parts (reference widened per limit; learn wider, test
     fixed at 25 m; share correct per offset band; agreement of Bohrung pairs by separation, without machine data);

@@ -170,3 +170,30 @@ def test_schreiben_nur_von_der_eigenen_seite(client):
     assert client.post("/api/paket", files={"datei": ("a.zip", b"x")}, headers=fremd).status_code == 403
     assert client.post("/api/paket", files={"datei": ("a.zip", b"x")}).status_code == 422
     assert client.get("/api/pakete", headers=fremd).status_code == 200
+
+
+def test_normiertes_band_braucht_zwei_bohrungen_und_eine_bekannte_klasse():
+    import pandas as pd
+
+    from groundml import band
+    rng = np.random.default_rng(1)
+    n = 30
+    ref = pd.DataFrame({"y": rng.normal(50, 1, n), "vortriebsgeschwindigkeit_median": rng.normal(40, 5, n),
+                        "_klasse": ["A"] * 20 + ["B"] * 10, "_bohrung": ["B1", "B2"] * 10 + ["B3"] * 10})
+    s = "vortriebsgeschwindigkeit_median"
+    r = band.normalisieren(ref, ref[["y", s]].iloc[:3], "y", pd.Series(["A", "B", "Fremd"]), sollwerte=(s,))
+    assert set(r["band"]) == {"A"}                                 # B kommt nur aus einer Bohrung
+    assert np.isfinite(r["residuum"][:2]).all() and np.isnan(r["residuum"][2])
+
+
+def test_paket_loeschen_nennt_oder_loescht_die_laeufe(tmp_path, monkeypatch):
+    from groundml.arbeitsplatz import Arbeitsplatz
+    ap = Arbeitsplatz(tmp_path)
+    for i, mit in enumerate((False, True)):
+        id, lauf = f"{i}" * 12, f"a{i}" * 6
+        (ap.wurzel / "pakete" / id).mkdir(parents=True)
+        (ap.wurzel / "laeufe" / lauf / "paket").mkdir(parents=True)
+        monkeypatch.setattr(ap, "laeufe", lambda _=None, lauf=lauf: [{"id": lauf, "zustand": "fertig"}])
+        antwort = ap.paket_entfernen(id, mit_laeufen=mit)
+        assert antwort["daten_noch_in_laeufen"] == ([] if mit else [lauf])
+        assert (ap.wurzel / "laeufe" / lauf).exists() is not mit
