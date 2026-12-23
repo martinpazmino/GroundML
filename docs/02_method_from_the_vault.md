@@ -317,6 +317,29 @@ The supervisors asked for at most six or seven clearly visible parameters instea
 The features of the reference stay `STANDARD_MERKMALE` (TPI, FPI, SE_rot, penetration, crown pressure); the other
 quantities are reported, not learned. Advance rate and cutterhead speed are operator controls, not set points.
 
+## 14 Beside the result: how far it can be trusted (ML30)
+
+`pruefungen.py`. Nothing here changes which model is chosen or what the hurdle is; it is what a reader needs to judge
+the result.
+
+| Report key | Question | Rule |
+|---|---|---|
+| `gegen_huerde` | Is the model really better than the best independent baseline? | difference of the balanced accuracy on the same windows, 95 % bootstrap over Bohrungen; p by exchanging the predictions of model and hurdle per Bohrung, maximum over all models (the choice among them is included) |
+| `ohne_stuetzdruck` | Does the result come from the Längsschnitt? | the same evaluation without the support pressure: its set-point follows the Längsschnitt, which is drawn with every Bohrung, also the one left out |
+| `huerde_naechste_bohrung` | How does the hurdle depend on ML29b? | the unit of the really nearest Bohrung counts, also when it is no class of the reference (then wrong); `bewertung` skips such neighbours |
+| `band/zusammenfassung/zufall` | How many runs outside the band come by chance? | share and persistence of the rings outside in the reference windows, where the class is observed, on the length of the drive (first-order Markov); empty below 20 pairs of rings (so on P00) |
+| `konform/nicht_gelernt`, `ringe_nicht_gelernt` | Where can the sets never be right? | units at one Bohrung only (ML29b) and rings the Längsschnitt puts there |
+| `kennwerte`: `getrennt_belastbar` | Is a separated pair more than a small number? | counts only pairs for which an exact rank test with these numbers can fall below 5 % |
+| `einordnung` | in one sentence each | shown on the page and in the command line |
+| `lauf` | With what was it calculated? | seed, bootstrap, options, parameters of the learners, versions of the libraries, hash of the code |
+
+With few windows even a model without an error can stay indistinguishable from a strong hurdle: on the Beispielvortrieb
+(13 windows) the LDA hits every window, the hurdle Längsschnitt reaches 0.86, and p is 0.25.
+
+**Rings without measurements** (ML30): the learners replace a missing feature by its mean, so a ring without data
+looked like a typical one and got a class inside the area of applicability. Now a ring with a missing feature is not
+applicable, and a ring without any gets no class, no set and no shares (`merkmale_fehlen` in the table per ring).
+
 ## Sources (vault literature notes)
 
 Roberts et al. 2017 (cross-validation for structured data) · Gunduz et al. 2026 (leakage, random vs. blocked) ·
