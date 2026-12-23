@@ -30,6 +30,7 @@ from . import tabellen as tb
 from . import vertrauen as vt
 from . import zusammensetzung as zs
 from . import haltung as ht
+from . import pruefungen as pf
 from .woerterbuch import Woerterbuch, standard
 
 ALPHA = 0.2
@@ -75,7 +76,14 @@ def je_ring(ref, ring_tab, lern, *, alpha: float = ALPHA, gruppe: str = tb.GRUPP
     proba = lern(ref)(ring_tab, Model.Probs)
     q = vt.schwelle(vt.nichtkonformitaet(lobo_proba, lobo_wahr), alpha)
     anw = vt.anwendbarkeit(ref.X, gruppen, ring_tab.X, gewichte=gewichte)
-    return {"klassen": klassen, "proba": proba, "vorhersage": [klassen[int(i)] for i in np.argmax(proba, axis=1)],
+    # Fehlende Merkmale ersetzt der Lerner durch Mittelwerte: ein Ring ohne Messung saehe wie ein typischer aus (ML30).
+    # Fehlt eines, ist der Ring nicht im Bereich der Anwendbarkeit; fehlen alle, gibt es keine Vorhersage.
+    fehlend = np.isnan(ring_tab.X).sum(axis=1)
+    leer = fehlend == ring_tab.X.shape[1]
+    anw["innen"] = anw["innen"] & (fehlend == 0)
+    proba = np.where(leer[:, None], np.nan, proba)
+    vorhersage = [None if x else klassen[int(i)] for x, i in zip(leer, np.argmax(np.nan_to_num(proba), axis=1))]
+    return {"klassen": klassen, "proba": proba, "vorhersage": vorhersage, "fehlend": fehlend,
             "mengen": vt.mengen(proba, klassen, q), "schwelle": q, "anwendbarkeit": anw,
             "abdeckung": vt.abdeckung_lobo(lobo_proba, lobo_wahr, gruppen, alpha)}
 
@@ -100,7 +108,8 @@ def lobo_je_fenster(ref, bew: bw.Bewertung) -> dict:
                for f, b, s, k in zip(_meta_text(ref, "fenster_id"), _meta_text(ref, tb.GRUPPE),
                                      _meta_text(ref, "station"), bew.wahr)]
     return {"fenster": fenster,
-            "vorhersagen": {e.name: [bew.klassen[int(i)] for i in e.vorhersage] for e in bew.ergebnisse}}
+            "vorhersagen": {e.name: [bew.klassen[int(i)] if i >= 0 else (e.genannt[j] if e.genannt else None)
+                                     for j, i in enumerate(e.vorhersage)] for e in bew.ergebnisse}}
 
 
 def einzelfaelle(ref: tb.Referenz, lerner: dict, w: Woerterbuch) -> list[dict]:
@@ -185,6 +194,17 @@ def ausfuehren(quelle: Path | str, ziel: Path | str | None = None, *, halbbreite
     }
     bericht["baseline_ohne_klasse"] = {e.name: e.ohne_klasse for e in bew.ergebnisse if e.ohne_klasse}
     bericht["lobo"] = lobo_je_fenster(ref.tabelle, bew)
+    # Angaben neben dem Ergebnis (ML30); sie aendern weder die Wahl noch die Huerde
+    bericht["lauf"] = pf.lauf(lerner, seed=seed, bootstrap=bootstrap, alpha=alpha, ohne_ungepruefte=ohne_ungepruefte,
+                              version=__version__)
+    bericht["gegen_huerde"] = pf.gegen_huerde(bew, bootstrap=bootstrap, seed=seed)
+    bericht["huerde_naechste_bohrung"] = pf.huerde_naechste_bohrung(ref, bew)
+    bericht["ohne_stuetzdruck"] = pf.ohne_stuetzdruck(
+        merkmal_namen, lambda m: tb.referenz(fenster, w, halbbreite=halbbreite, merkmale=m,
+                                             herkunft=paket.herkunft("ground-model"), ohne_ungepruefte=ohne_ungepruefte),
+        lerner, bootstrap=min(bootstrap, 500), seed=seed)
+    bericht["einordnung"] = pf.einordnung(bew, bericht["gegen_huerde"])       # wie sicher das Ergebnis ist, kein Mangel der Daten
+    bericht["hinweise"].extend(f"geerbtes Paket {g.von}: {x}" for g in paket.geerbt for x in g.alle_befunde())
     bericht["einzelfaelle"] = einzelfaelle(ref, lerner, w)          # ML29: Klassen an nur einer Bohrung
     melden("robustheit")
     robust, gewichte = _robustheit(ref.tabelle, ringtab, lerner, bew, bootstrap=bootstrap, seed=seed)
@@ -211,7 +231,20 @@ def ausfuehren(quelle: Path | str, ziel: Path | str | None = None, *, halbbreite
         vorhersage["konforme_menge"] = [" | ".join(m) for m in r["mengen"]]
         vorhersage["di"] = anw["di"]
         vorhersage["anwendbar"] = np.where(anw["innen"], "ja", "nein")
-        bericht["konform"] = {**r["abdeckung"], "schwelle": _json_wert(r["schwelle"])}
+        ab = r["abdeckung"]
+        nicht_gelernt = sorted({z["beobachtet"] for z in bericht["einzelfaelle"]})
+        im_schnitt = int(vorhersage["laengsschnitt_einheit"].isin(nicht_gelernt).sum())
+        lo, hi = pf.anteil_intervall(round(ab["abdeckung"] * ab["n"]), ab["n"])
+        bericht["konform"] = {**ab, "schwelle": _json_wert(r["schwelle"]), "abdeckung_lo": lo, "abdeckung_hi": hi,
+                              "nicht_gelernt": nicht_gelernt, "ringe_nicht_gelernt": im_schnitt}
+        if im_schnitt:
+            bericht["hinweise"].append(f"{im_schnitt} Ringe liegen laut Längsschnitt in einer Einheit, die nicht gelernt "
+                                       f"ist ({', '.join(nicht_gelernt)}): Klasse und konforme Menge können sie dort nie nennen")
+        vorhersage["merkmale_fehlen"] = r["fehlend"]
+        if (r["fehlend"] > 0).any():
+            alle = int((r["fehlend"] == len(merkmal_namen)).sum())
+            bericht["hinweise"].append(f"{int((r['fehlend'] > 0).sum())} Ringe mit fehlenden Merkmalen: nicht anwendbar"
+                                       + (f", {alle} davon ohne jeden Messwert und ohne Vorhersage" if alle else ""))
         bericht["anwendbarkeit"] = {"schwelle_di": _json_wert(anw["schwelle"]),
                                     "ringe_innen": int(anw["innen"].sum()), "ringe": len(anw["innen"]),
                                     "gewichtet": gew is not None,
@@ -254,9 +287,12 @@ def ausfuehren(quelle: Path | str, ziel: Path | str | None = None, *, halbbreite
     else:
         if zus["gewaehlt"] is not None:
             anteile = zs.je_ring(fenster_alle, ringtab, merkmal_namen, zus["gewaehlt"], seed=seed)
+            ohne = ringtab[merkmal_namen].apply(pd.to_numeric, errors="coerce").isna().all(axis=1).to_numpy()
+            anteile.loc[ohne] = np.nan                          # kein Messwert: keine Anteile (ML30)
             for c in anteile.columns:
                 vorhersage[c] = anteile[c].to_numpy()
-            vorhersage["zusammensetzung_klasse"] = zs.klasse_aus(anteile.to_numpy(), zus["einheiten"])
+            vorhersage["zusammensetzung_klasse"] = [None if o else k for o, k in zip(
+                ohne, zs.klasse_aus(np.nan_to_num(anteile.to_numpy()), zus["einheiten"]))]
             zus["nach_abstand"] = zs.mit_laengsschnitt(anteile, ringtab, abstand, vt.BAENDER)
         else:
             bericht["hinweise"].append("keine Zusammensetzung je Ring: kein Modell schlägt die Baseline")
@@ -353,6 +389,8 @@ def _band(ringtab: pd.DataFrame, fenster: pd.DataFrame, ref: tb.Referenz, paket:
                      sollwert_beitrag=None if norm is None else norm["beitrag"], ereignisse_df=ereignisse,
                      sollwerte=soll)
     spalten = dict(erg["spalten"])
+    erg["zusammenfassung"]["zufall"] = pf.band_zufall(ringe_ref, baender[groesse], groesse,
+                                                      erg["zusammenfassung"]["ringe_mit_band"], bd.K)
     if norm is not None:
         spalten["band_residuum"] = norm["residuum"]
         spalten["band_normiert"] = np.where(np.isnan(norm["innen"]), "kein Band",

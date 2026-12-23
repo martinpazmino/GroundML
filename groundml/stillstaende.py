@@ -230,6 +230,10 @@ def auswerten(ringtab: pd.DataFrame, *, fenster: int = FENSTER,
                            "abstand_grenze_m": None if grenze is None else grenze[i],
                            "nahe": bool(nahe[fenster][i]), "nahe_empfindlichkeit": bool(nahe[empfindlichkeit][i]),
                            "uebergang": _naechster(i, wechsel)})
+    tests = sum(a["auswertung"] == "Test" for a in bericht["arten"].values())
+    if tests > 1:
+        bericht["hinweise"].append(f"{2 * tests} Tests ({tests} Arten, zwei Fenster), p nicht für die Anzahl korrigiert: ohne "
+                                   "eine vorher festgelegte Hauptart erkundend")
     ereignis_arten = [s for s in bericht["arten"] if s.startswith("ereignis_dauer")]
     if ereignis_arten and all(bericht["arten"][s]["auswertung"] == NICHT_PRUEFBAR for s in ereignis_arten):
         bericht["hinweise"].append("Z5 Ereignisse: nicht prüfbar (keine Ereignisdeckung nahe Grenzen)")

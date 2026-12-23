@@ -31,6 +31,7 @@ from .woerterbuch import Woerterbuch, standard
 PAKET = "ground-package/0.1"
 MANIFEST = "ground-package.json"
 SCHEMA = DATEN / "ground-package-0.1.schema.json"
+MAX_KETTE = 10                                     # so viele Pakete darf eine Erbfolge haben
 MAX_ENTPACKT = 2 * 1024 ** 3                       # ein Paket entpackt hoechstens 2 GB
 
 
@@ -53,12 +54,21 @@ def _schema() -> dict:
 def pruefen(manifest: dict, ordner: Path | None, w: Woerterbuch | None = None) -> list[str]:
     """Befunde zu einem Manifest (leer = gueltig); mit Ordner auch die Dateien und geerbten Manifeste."""
     w = w or standard()
+    if not isinstance(manifest, dict):
+        return [f"{MANIFEST} ist kein JSON-Objekt"]
     befunde = [f"{'/'.join(str(x) for x in e.path) or 'manifest'}: {e.message}"
                for e in sorted(jsonschema.Draft202012Validator(_schema()).iter_errors(manifest), key=str)]
     if befunde:
         return befunde
     if not w.passt(manifest["dictionary"]):
         befunde.append(f"dictionary: {manifest['dictionary']} passt nicht zu {w.kennung} (GroundML)")
+    try:
+        if datetime.fromisoformat(manifest["created"].replace("Z", "+00:00")).tzinfo is None:
+            befunde.append("created: ohne Zeitzone")
+    except ValueError:
+        befunde.append(f"created: kein Zeitpunkt nach ISO 8601: {manifest['created']!r}")
+    befunde += [f"files/{f['path']}: unbekanntes Thema {f['thema']!r}" for f in manifest["files"]
+                if "thema" in f and f["thema"] not in {t["id"] for t in w.daten["themen"]}]
     if manifest["next"] == manifest["from"]:
         befunde.append("next ist dieselbe App wie from")
     if ordner is not None:
@@ -69,8 +79,11 @@ def pruefen(manifest: dict, ordner: Path | None, w: Woerterbuch | None = None) -
             elif "sha256" in f and sha256_datei(p) != f["sha256"]:
                 befunde.append(f"files/{f['path']}: sha256 stimmt nicht")
         for e in manifest["inherits"]:
-            if re.match(r"^[a-z]+://", e["manifest"]):
+            if "://" in e["manifest"]:
                 continue                                         # entfernt: prueft, wer es holt
+            if unsicherer_pfad(e["manifest"]):
+                befunde.append(f"inherits: unsicherer Pfad {e['manifest']!r}")
+                continue
             p = ordner / e["manifest"]
             if not p.is_file():
                 befunde.append(f"inherits/{e['manifest']}: fehlt")
@@ -93,6 +106,10 @@ class Paket:
     @property
     def von(self) -> str:
         return self.manifest.get("from", "")
+
+    def alle_befunde(self) -> list[str]:
+        """Befunde dieses Pakets und seiner geerbten Pakete; die geerbten machen dieses nicht ungueltig."""
+        return [*self.befunde, *(x for g in self.geerbt for x in g.alle_befunde())]
 
     def datei(self, *, thema: str | None = None, typ: str | None = None) -> Path | None:
         for f in self.manifest.get("files", []):
@@ -146,7 +163,8 @@ def _entpacken(zip_pfad: Path, ziel: Path) -> None:
                 shutil.copyfileobj(quelle, senke)
 
 
-def lesen(pfad: Path | str, w: Woerterbuch | None = None, *, ablage: Path | None = None) -> Paket:
+def lesen(pfad: Path | str, w: Woerterbuch | None = None, *, ablage: Path | None = None,
+          _kette: tuple[Path, ...] = ()) -> Paket:
     """Paket aus einem Ordner, einem Manifest oder einem ZIP; ein ZIP wird nach ``ablage`` (sonst in einen
     temporaeren Ordner) entpackt. Geerbte lokale Pakete werden mitgelesen."""
     pfad = Path(pfad)
@@ -163,14 +181,24 @@ def lesen(pfad: Path | str, w: Woerterbuch | None = None, *, ablage: Path | None
         raise PaketFehler(f"kein {MANIFEST}: {pfad}")
     try:
         manifest = json.loads(pfad.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as e:
+    except ValueError as e:                                      # kein JSON oder kein UTF-8
         raise PaketFehler(f"{MANIFEST} ist kein JSON: {e}") from e
+    if not isinstance(manifest, dict):
+        raise PaketFehler(f"{MANIFEST} ist kein JSON-Objekt")
     ordner = pfad.parent
     paket = Paket(ordner, manifest, pruefen(manifest, ordner, w))
-    for e in manifest.get("inherits", []) if isinstance(manifest.get("inherits"), list) else []:
-        p = ordner / e.get("manifest", "")
-        if not re.match(r"^[a-z]+://", e.get("manifest", "")) and p.is_file():
-            paket.geerbt.append(lesen(p, w))
+    _kette = (*_kette, pfad.resolve())
+    for e in manifest["inherits"] if isinstance(manifest.get("inherits"), list) else []:
+        name = e.get("manifest") if isinstance(e, dict) else None
+        if not isinstance(name, str) or re.match(r"^[a-z]+://", name) or unsicherer_pfad(name):
+            continue                                             # steht in den Befunden oder liegt entfernt
+        p = ordner / name
+        if p.resolve() in _kette:
+            paket.befunde.append(f"inherits/{name}: das Paket erbt sich selbst")
+        elif len(_kette) >= MAX_KETTE:
+            paket.befunde.append(f"inherits/{name}: Kette länger als {MAX_KETTE} Pakete")
+        elif p.is_file():
+            paket.geerbt.append(lesen(p, w, _kette=_kette))
     return paket
 
 

@@ -68,6 +68,10 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
             erwartet = "Basic " + base64.b64encode(f"{benutzer}:{passwort}".encode()).decode()
             if not hmac.compare_digest(kopf.encode(), erwartet.encode()):
                 return Response(status_code=401, headers={"WWW-Authenticate": 'Basic realm="GroundML"'})
+        # Schreiben nur von der eigenen Seite: der Browser nennt die Herkunft; curl und Skripte senden den Kopf nicht
+        if (request.method not in ("GET", "HEAD", "OPTIONS")
+                and request.headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none")):
+            return JSONResponse({"detail": "Schreiben ist nur von der Seite von GroundML erlaubt"}, status_code=403)
         antwort = await call_next(request)
         # Seite und Skripte jedes Mal pruefen (ETag): nach einem Update zeigt der Browser sonst die alte Seite
         if request.url.path == "/" or request.url.path.startswith("/static/"):
@@ -148,10 +152,12 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
             raise _fehler(e, 422) from e
 
     @app.delete("/api/paket/{id}")
-    def paket_entfernen(id: str) -> dict:
+    def paket_entfernen(id: str, laeufe: bool = False) -> dict:
         paket_oder_404(id)
-        ap.paket_entfernen(id)
-        return {"entfernt": id}
+        try:
+            return ap.paket_entfernen(id, mit_laeufen=laeufe)
+        except ArbeitsplatzFehler as e:
+            raise _fehler(e, 409) from e
 
     # --- Laeufe ---------------------------------------------------------------------------------------------------
     @app.post("/api/paket/{id}/lauf")
@@ -210,4 +216,6 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
 
 def starten(port: int = 8700, host: str = "127.0.0.1", arbeit: str | None = None) -> None:
     import uvicorn
+    if host not in ("127.0.0.1", "localhost", "::1") and not os.environ.get("GROUNDML_PASSWORT"):
+        print("Achtung: im Netz erreichbar, aber ohne GROUNDML_PASSWORT - jeder kann die Daten sehen und aendern.")
     uvicorn.run(app_bauen(arbeit), host=host, port=port)

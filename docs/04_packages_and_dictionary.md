@@ -39,8 +39,8 @@ A finding makes the package invalid; the widget shows it, the command line stops
 
 GroundTunnel writes the package for GroundML from its last run (`python -m groundtunnel paket-ml --ziel <ordner>`, or the
 button *Paket für GroundML (ZIP)* in its *Auswertung*, route `GET /api/paket/ground-ml`; GroundTunnel docs/04 §5, GT24).
-GroundML is a desktop add-on, so there is no `?pkg=` link: the folder or ZIP is opened in *Ground-Paket* or given to
-`python -m groundml lernen`.
+The page of GroundML takes it over with *Weiter in GroundML* (`?pkg=`, [06](06_web_page.md)); as a folder or ZIP it is opened
+in the widget *Ground-Paket* or given to `python -m groundml lernen`.
 
 | File | Thema | Content |
 |---|---|---|

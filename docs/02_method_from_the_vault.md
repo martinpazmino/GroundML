@@ -127,8 +127,9 @@ F12, H09.
 
 - **Conformal sets** (D7.6 B): non-conformity 1 − p(observed class) from the leave-one-borehole-out probabilities;
   a ring gets every class whose non-conformity is within the threshold for the error rate α (0.2). Coverage holds for
-  exchangeable data; neighbouring rings are not, so it is **measured** by leave-one-borehole-out (each Bohrung with the
-  threshold of the others). On P00: target 80 %, measured 82 %.
+  exchangeable data; neighbouring rings are not. The report gives the coverage by leave-one-borehole-out (each Bohrung with the
+  threshold of the others) with its exact 95 % interval. With one window per Bohrung this number follows almost only
+  from the number of windows (P00: 14 of 17 = 82 % for every seed): it checks the calculation, **not the model** (ML30).
 - **Area of applicability** (D7.7; Meyer & Pebesma 2021, simplified): distance of a ring to the nearest window in the
   standardised feature space, **each feature weighted by its permutation importance**, divided by the mean distance
   between windows; threshold = 95 % quantile of the windows against the other Bohrungen. Rings beyond it are not
@@ -315,6 +316,29 @@ The supervisors asked for at most six or seven clearly visible parameters instea
 
 The features of the reference stay `STANDARD_MERKMALE` (TPI, FPI, SE_rot, penetration, crown pressure); the other
 quantities are reported, not learned. Advance rate and cutterhead speed are operator controls, not set points.
+
+## 14 Beside the result: how far it can be trusted (ML30)
+
+`pruefungen.py`. Nothing here changes which model is chosen or what the hurdle is; it is what a reader needs to judge
+the result.
+
+| Report key | Question | Rule |
+|---|---|---|
+| `gegen_huerde` | Is the model really better than the best independent baseline? | difference of the balanced accuracy on the same windows, 95 % bootstrap over Bohrungen; p by exchanging the predictions of model and hurdle per Bohrung, maximum over all models (the choice among them is included) |
+| `ohne_stuetzdruck` | Does the result come from the Längsschnitt? | the same evaluation without the support pressure: its set-point follows the Längsschnitt, which is drawn with every Bohrung, also the one left out |
+| `huerde_naechste_bohrung` | How does the hurdle depend on ML29b? | the unit of the really nearest Bohrung counts, also when it is no class of the reference (then wrong); `bewertung` skips such neighbours |
+| `band/zusammenfassung/zufall` | How many runs outside the band come by chance? | share and persistence of the rings outside in the reference windows, where the class is observed, on the length of the drive (first-order Markov); empty below 20 pairs of rings (so on P00) |
+| `konform/nicht_gelernt`, `ringe_nicht_gelernt` | Where can the sets never be right? | units at one Bohrung only (ML29b) and rings the Längsschnitt puts there |
+| `kennwerte`: `getrennt_belastbar` | Is a separated pair more than a small number? | counts only pairs for which an exact rank test with these numbers can fall below 5 % |
+| `einordnung` | in one sentence each | shown on the page and in the command line |
+| `lauf` | With what was it calculated? | seed, bootstrap, options, parameters of the learners, versions of the libraries, hash of the code |
+
+With few windows even a model without an error can stay indistinguishable from a strong hurdle: on the Beispielvortrieb
+(13 windows) the LDA hits every window, the hurdle Längsschnitt reaches 0.86, and p is 0.25.
+
+**Rings without measurements** (ML30): the learners replace a missing feature by its mean, so a ring without data
+looked like a typical one and got a class inside the area of applicability. Now a ring with a missing feature is not
+applicable, and a ring without any gets no class, no set and no shares (`merkmale_fehlen` in the table per ring).
 
 ## Sources (vault literature notes)
 

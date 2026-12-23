@@ -237,7 +237,7 @@ const WIDGETS = {
     const e = zustand.einstellungen;
     steuerung.append(gruppe("Validierung", el("p", { klasse: "klein", stil: "margin:0", text: "Leave-one-borehole-out: jedes Fenster sagt ein Modell vorher, das seine Bohrung nie gesehen hat." })),
       gruppe("Bootstrap über Bohrungen", wahl([200, 500, 1000], e.bootstrap, String, (v) => einstellen({ bootstrap: v }))),
-      gruppe("Hürde", el("p", { klasse: "klein", stil: "margin:0", text: "Häufigste Klasse und Längsschnitt ohne diese Bohrung. Gewählt wird das einfachste Modell innerhalb eines Standardfehlers des besten, das beide schlägt." })));
+      gruppe("Hürde", el("p", { klasse: "klein", stil: "margin:0", text: "Häufigste Klasse, Längsschnitt und lineare Interpolation, beide ohne diese Bohrung. Gewählt wird das einfachste Modell innerhalb eines Standardfehlers des besten, das alle schlägt." })));
     ergebnisOder(haupt, (erg, b) => {
       const zeilen = b.bewertung;
       haupt.append(el("h3", { text: "Balanced accuracy (leave-one-borehole-out, 95 % über Bohrungen)" }));
@@ -249,6 +249,20 @@ const WIDGETS = {
         zeilen.map((z) => ({ klasse: z.gewaehlt ? "gewaehlt" : "", zellen: [z.modell, zahl(z.balanced_accuracy),
           `${zahl(z.balanced_accuracy_lo)}–${zahl(z.balanced_accuracy_hi)}`, zahl(z.macro_f1), zahl(z.kappa), zahl(z.brier),
           z.huerde ? "Hürde" : z.baseline ? "nicht unabhängig" : "", z.gewaehlt ? "★" : ""] })), { zahlen: [1, 3, 4, 5] }));
+      const g = b.gegen_huerde, o = b.ohne_stuetzdruck;            // Angaben neben dem Ergebnis (ML30)
+      if (g) {
+        haupt.append(el("h3", { text: `Unterschied zur besten Hürde (${g.huerde})` }));
+        haupt.append(tabelle(["Modell", "Unterschied", "95 %"], Object.entries(g.modelle).map(([m, z]) =>
+          [m, signiert(z.unterschied), `${signiert(z.lo)} … ${signiert(z.hi)}`]), { zahlen: [1] }));
+        haupt.append(el("p", { klasse: "leise klein", text: `p = ${zahl(g.p, 3)} für das beste Modell, die Auswahl unter mehreren Modellen eingerechnet. Schließt der Bereich 0 ein, ist das Modell von der Hürde nicht sicher zu unterscheiden.` }));
+      }
+      for (const x of b.einordnung || []) haupt.append(el("p", { klasse: "hinweis info", text: x }));
+      if (o) {
+        haupt.append(el("h3", { text: "Dieselbe Bewertung ohne Stützdruck" }));
+        haupt.append(tabelle(["Modell", "balanced acc.", "mit Stützdruck"], o.bewertung.filter((z) => !z.baseline).map((z) =>
+          [z.modell, zahl(z.balanced_accuracy), zahl((zeilen.find((x) => x.modell === z.modell) || {}).balanced_accuracy)]), { zahlen: [1, 2] }));
+        haupt.append(el("p", { klasse: "leise klein", text: "Der Fahrer stellt den Stützdruck nach dem Längsschnitt ein, und der ist mit allen Bohrungen gezeichnet. Bleibt das Ergebnis ohne ihn gleich, kommt es nicht aus dem Längsschnitt." }));
+      }
       fuss.append(el("span", { text: `Eingang: ${b.fenster} Fenster an ${b.bohrungen} Bohrungen, ${b.merkmale.length} Merkmale` }),
         el("span", { text: `Ausgang Modell: ${b.gewaehlt || "keins"}` }));
     });
@@ -269,7 +283,7 @@ const WIDGETS = {
       const falsch = b.lobo.fenster.map((f, i) => ({ ...f, v: vorh[i] })).filter((f) => f.v !== f.wahr);
       haupt.append(el("h3", { text: falsch.length ? `Verfehlt (${falsch.length})` : "Kein Fenster verfehlt" }));
       if (falsch.length) haupt.append(tabelle(["Bohrung", "Station", "beobachtet", "vorhergesagt"],
-        falsch.map((f) => [f.bohrung_id, zahl(f.station, 1), klasseChip(f.wahr, b.klassen), klasseChip(f.v, b.klassen)]), { zahlen: [1] }));
+        falsch.map((f) => [f.bohrung_id, zahl(f.station, 1), klasseChip(f.wahr, b.klassen), b.klassen.includes(f.v) ? klasseChip(f.v, b.klassen) : `${f.v || "keine Angabe"} (keine Klasse der Referenz)`]), { zahlen: [1] }));
       const einzeln = b.einzelfaelle || [];                       // Klassen an nur einer Bohrung (ML29)
       if (einzeln.length) {
         haupt.append(el("h3", { text: `Einzelfälle (${einzeln.length})` }));
@@ -303,7 +317,7 @@ const WIDGETS = {
   vorhersage(steuerung, haupt, fuss) {
     const e = zustand.einstellungen;
     steuerung.append(gruppe("Konforme Menge", wahl([0.1, 0.2, 0.3], e.alpha, (v) => `${Math.round(v * 100)} % Irrtum`, (v) => einstellen({ alpha: v })),
-      el("p", { klasse: "leise klein", stil: "margin:0", text: "Jeder Ring bekommt die Klassen, die mit dieser Irrtumsrate nicht auszuschließen sind. Die Abdeckung wird je Bohrung gemessen, nicht angenommen." })),
+      el("p", { klasse: "leise klein", stil: "margin:0", text: "Jeder Ring bekommt die Klassen, die mit dieser Irrtumsrate nicht auszuschließen sind. Das gilt, wenn die Fenster austauschbar sind. Die Abdeckung bei Leave-one-borehole-out hängt bei einem Fenster je Bohrung fast nur von der Zahl der Fenster ab: sie prüft die Rechnung, nicht das Modell." })),
       gruppe("Bereich der Anwendbarkeit", el("p", { klasse: "leise klein", stil: "margin:0", text: "Ringe, deren Merkmale weiter von allen Fenstern entfernt sind als 95 % der Fenster voneinander, werden nicht gedeutet." })));
     ergebnisOder(haupt, (erg, b) => {
       if (!b.gewaehlt) { haupt.append(el("p", { klasse: "hinweis", text: "Kein Modell schlägt die Hürde: keine Vorhersage je Ring. Das ist ein Ergebnis, kein Fehler." })); return; }
@@ -312,9 +326,9 @@ const WIDGETS = {
       const leerAnz = groessen.filter((g) => g === 0).length, eins = groessen.filter((g) => g === 1).length;
       haupt.append(el("div", { klasse: "kacheln" }, kachel(kurz(b.gewaehlt), "gewähltes Modell", `${b.gewaehlt} · Ein-Standardfehler-Regel`),
         kachel(`${an.ringe_innen} / ${an.ringe}`, "Ringe im Bereich der Anwendbarkeit", `DI ≤ ${zahl(an.schwelle_di)}`),
-        kachel(prozent(k.abdeckung), "Abdeckung (leave-one-borehole-out)", `Soll ${prozent(k.soll)}`),
+        kachel(prozent(k.abdeckung), "Abdeckung (leave-one-borehole-out)", `Soll ${prozent(k.soll)}${k.abdeckung_lo == null ? "" : ` · 95 % ${prozent(k.abdeckung_lo)}–${prozent(k.abdeckung_hi)} bei ${k.n} Fenstern`}`),
         kachel(zahl(k.mittlere_groesse, 1), "Klassen je Menge im Mittel", `${eins} Ringe eindeutig, ${leerAnz} leer`)));
-      if (k.abdeckung < k.soll - 0.05) haupt.append(el("p", { klasse: "hinweis", text: `Die gemessene Abdeckung (${prozent(k.abdeckung)}) liegt unter dem Soll (${prozent(k.soll)}): Nachbarringe sind nicht austauschbar; die Mengen sind zu knapp.` }));
+      if (k.abdeckung < k.soll - 0.05) haupt.append(el("p", { klasse: "hinweis", text: `Die Abdeckung (${prozent(k.abdeckung)}) liegt unter dem Soll (${prozent(k.soll)}): Nachbarringe sind nicht austauschbar; die Mengen sind zu knapp.` }));
       haupt.append(el("p", { klasse: "hinweis info", text: "Eine leere Menge heißt: keine Klasse passt zu den Fenstern; der Ring sieht anders aus als alles Beobachtete. Die Vorhersage ist eine Prognose, nie eine Korrektur des Längsschnitts." }));
       haupt.append(el("h3", { text: "Ringe über Station" }));
       haupt.append(ringeDiagramm(haupt, erg.ringe, b.klassen, b.lobo.fenster));
@@ -411,8 +425,8 @@ const WIDGETS = {
         merkmale.map((m) => el("option", { value: m, text: m, selected: m === zustand.kwMerkmal })))));
       haupt.append(el("h3", { text: "Welche Kennzahl trennt die Klassen? Mittleres |δ| über die Klassenpaare" }));
       haupt.append(balkenDiagramm(haupt, e.merkmale.map((m) => ({ name: merkmalKurz(m.merkmal), wert: m.mittel_abs_delta })), { nachkomma: 2, titel: "mittleres |δ|" }));
-      haupt.append(tabelle(["Kennzahl", "mittleres |δ|", "größtes |δ|", "getrennte Paare", "Paare"],
-        e.merkmale.map((m) => [m.merkmal, zahl(m.mittel_abs_delta), zahl(m.max_abs_delta), m.getrennte_paare, m.paare_n]), { zahlen: [1, 2, 3, 4] }));
+      haupt.append(tabelle(["Kennzahl", "mittleres |δ|", "größtes |δ|", "getrennte Paare", "davon belastbar", "Paare"],
+        e.merkmale.map((m) => [m.merkmal, zahl(m.mittel_abs_delta), zahl(m.max_abs_delta), m.getrennte_paare, m.getrennt_belastbar ?? "–", m.paare_n]), { zahlen: [1, 2, 3, 4, 5] }));
       const m = e.merkmale.find((x) => x.merkmal === zustand.kwMerkmal);
       haupt.append(el("h3", { text: `${m.merkmal}: Cliff's delta je Klassenpaar (95 %, Bootstrap über Fenster)` }));
       haupt.append(intervallDiagramm(haupt, m.paare.map((p) => ({ name: `${p.klasse_a} – ${p.klasse_b}`, wert: p.delta, lo: p.lo, hi: p.hi,

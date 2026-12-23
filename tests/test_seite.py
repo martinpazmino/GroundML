@@ -134,7 +134,7 @@ def test_api_von_ende_zu_ende(tmp_path):
     assert c.get(f"/api/lauf/{l['id']}/vorhersage.csv").status_code == 200
     assert c.get("/api/lauf/000000000000").status_code == 404 and c.get("/api/paket/gibt-es-nicht").status_code == 404
     assert c.get("/api/paket/..%2Fx").status_code in (400, 404)
-    assert c.delete(f"/api/paket/{p['id']}").json() == {"entfernt": p["id"]}
+    assert c.delete(f"/api/paket/{p['id']}").json() == {"entfernt": p["id"], "daten_noch_in_laeufen": [l["id"]]}   # ML30
     assert c.get("/api/workflow.ows").text.startswith("<?xml")
 
 

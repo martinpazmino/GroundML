@@ -152,12 +152,12 @@ def normalisieren(ref: pd.DataFrame, ringe: pd.DataFrame, groesse: str, klassen_
     band = {}
     for k in klassen:
         r = rest[d["_klasse"].to_numpy() == k]
-        if len(r) >= MIN_RINGE:
+        if len(r) >= MIN_RINGE and d.loc[d["_klasse"] == k, "_bohrung"].nunique() >= MIN_BOHRUNGEN:   # wie das rohe Band
             band[k] = _quantile(r)
     kl = klassen_ring.astype(str).to_numpy()
     Xr = matrix(ringe, kl)
     yr = pd.to_numeric(ringe[groesse], errors="coerce").to_numpy()
-    res_ring = yr - Xr @ beta
+    res_ring = np.where(np.isin(kl, klassen), yr - Xr @ beta, np.nan)   # ohne Klasse in der Referenz kein Erwartungswert
     innen = np.array([(band[k][0] <= e <= band[k][1]) if k in band and np.isfinite(e) else np.nan
                       for k, e in zip(kl, res_ring)], dtype=float)
     steigung = dict(zip(soll, beta[len(klassen):]))

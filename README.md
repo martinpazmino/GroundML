@@ -25,7 +25,7 @@ More in [docs/01 GroundML in the Ground Family](docs/01_groundml.md).
 - **Leave-one-borehole-out** with the baselines *majority* and *Längsschnitt without this borehole*, balanced accuracy,
   macro-F1, κ, Brier with 95 % bootstrap intervals over boreholes; a model is kept only if it beats the baselines, the
   simplest within one standard error ([docs/02 §3](docs/02_method_from_the_vault.md)).
-- **Per ring**: prediction, conformal set with its coverage measured per borehole, area of applicability, agreement
+- **Per ring**: prediction, conformal set with its coverage by leave-one-borehole-out, area of applicability, agreement
   with the Längsschnitt by distance to the next borehole ([docs/02 §4](docs/02_method_from_the_vault.md)).
 - **Robustness** (0.4): LDA as the simplest learner, NNDM, nested cross-validation, permutation importance (which
   also weights the area of applicability) ([docs/02 §3](docs/02_method_from_the_vault.md)).

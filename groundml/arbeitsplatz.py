@@ -232,11 +232,22 @@ class Arbeitsplatz:
     def paket(self, id: str) -> pk.Paket:
         return pk.lesen(self._manifest(id), self.w)
 
-    def paket_entfernen(self, id: str) -> None:
+    def paket_entfernen(self, id: str, mit_laeufen: bool = False) -> dict:
+        """Paket loeschen. Jeder Lauf traegt eine volle Kopie der Eingangsdaten: mit_laeufen loescht auch sie, sonst nennt
+        die Antwort die Laeufe, in denen die Daten noch liegen (ML30)."""
         ordner = self._paketordner(id)
         if not ordner.is_dir():
             raise FileNotFoundError(id)
+        laeufe = [z for z in self.laeufe(id)]
+        if mit_laeufen and any(z["zustand"] in ("wartet", "laeuft") for z in laeufe):
+            raise ArbeitsplatzFehler("ein Lauf mit diesem Paket rechnet noch")
         shutil.rmtree(ordner)
+        if not mit_laeufen:
+            return {"entfernt": id, "daten_noch_in_laeufen": [z["id"] for z in laeufe]}
+        for z in laeufe:
+            shutil.rmtree(self._laufordner(z["id"]), ignore_errors=True)
+            self._laeufe.pop(z["id"], None)
+        return {"entfernt": id, "daten_noch_in_laeufen": []}
 
     def pakete(self) -> list[dict]:
         ordner = self.wurzel / "pakete"
@@ -256,7 +267,7 @@ class Arbeitsplatz:
         herkunft = p.herkunft("ground-model")
         ungeprueft = sorted(k for k, v in (herkunft.get("bohrungen") or {}).items() if not v.get("geprueft"))
         return meta | {
-            "gueltig": p.gueltig, "befunde": p.befunde, "projekt": m.get("project"), "von": p.von,
+            "gueltig": p.gueltig, "befunde": p.befunde, "befunde_geerbt": p.alle_befunde()[len(p.befunde):], "projekt": m.get("project"), "von": p.von,
             "kette": p.kette(), "woerterbuch": m.get("dictionary"), "crs": m.get("crs"), "erstellt": m.get("created"),
             "dateien": [{k: f.get(k) for k in ("path", "type", "thema", "rows")} for f in m.get("files", [])],
             "ungeprueft": ungeprueft, "herkunft_bekannt": bool(herkunft.get("bohrungen")),
@@ -267,6 +278,8 @@ class Arbeitsplatz:
         """Was das Widget Ground-Paket zeigt: alle Bohrungsfenster der Halbbreite mit ihrem Stand (Referenz oder
         Ausschluss und Grund), die Spalten mit ihren Rollen und die Ringe in Kuerze."""
         p = self.paket(id)
+        if not p.gueltig:                               # Zahlen aus einem ungueltigen Paket zeigen hiesse, sie zu glauben
+            raise ArbeitsplatzFehler("Paket ungültig: " + "; ".join(p.befunde))
         uebersicht = self.paket_uebersicht(id)
         fenster, ringe = p.tabelle("bohrungsfenster"), p.tabelle("ringtabelle")
         if fenster is None or ringe is None:
