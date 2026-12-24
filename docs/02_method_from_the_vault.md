@@ -163,12 +163,27 @@ Phase 8 steps 3–4 of the procedure plan (D8.1–D8.3, H10; F09 §9.4, F13 §13
   nominal 80 % band covered far less later).
 - **Under the predicted ground** (RQ3): a ring is checked against the band of the class that the **Längsschnitt**
   predicts there. A class without a band (fewer than 5 rings at 2 Bohrungen) leaves its rings unchecked.
+- **First question: is there anything to explain?** (ML32, Decision Log 2026-12-22) The band leaves 20 % of the rings
+  outside when nothing deviates. `zusammenfassung/nach_klasse` compares the share outside with these 20 % **per class of
+  the Längsschnitt**; the share over all classes can hide one that stands out (Beispielvortrieb: 17 % in total,
+  Geschiebemergel 30 %). The learning phase is counted apart, because the band is built without it. Classes without a
+  band are named, not compared. It is a **comparison, not a test**: without any deviation about every second class lies
+  above 20 % (simulated two-state chain, 145–422 rings), and neighbouring rings are related: at a persistence of 0.75
+  the 95 % quantile of a class with 223 rings is 31 %. So the number of runs and the Bohrungen of the band stand beside
+  the share, and a class above 20 % leaves the question open instead of raising a warning.
+- **Order of the report** (Decision Log 2026-12-22): (1) share outside against the share by design, per class; (2) share
+  explained against the share expected by chance; (3) the planned rule below, so that nothing is hidden. The core has (1)
+  and (3), and for (2) only the number of runs by chance (§14); the comparison of the *evidence* with chance is still
+  missing, and the page says so. Until then (3) is an assignment, not an explanation.
 - **Runs and evidence** (D8.2 B, D8.3 A): consecutive rings outside the band form a run. Evidence is searched in a
   window of ±2 rings around the run, in this order: **machine** (maintenance, tool change) → **operation** (learning
   phase, a step in a set-point, downtime with restart) → without evidence: **not checkable** if the shift logs do not
   cover every ring of the window, else **unexplained – consistent with a possible geological deviation** from k = 3
   consecutive rings (sensitivity 2, 3, 5), shorter runs **unexplained, shorter than k** (not interpreted). The four
   classes are those of the decision log; an unexplained deviation never proves a geological cause.
+- **What counts as a step**: a change from ring to ring of more than 4 robust σ of these changes. If a control
+  stands still in most rings, its robust σ is zero; there a change of more than 5 % counts (ML32). Before, the check
+  never found a step in such a control.
 - **A set-point step explains a run only in its direction** (L01 part B, procedure plan §2.4 item 5): the operator
   sets the support pressure after the Längsschnitt, so a step at a boundary of the section must not explain away a
   geological deviation. The contribution of the set-points (slope of F09 §9.4 times the distance from the usual

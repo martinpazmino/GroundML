@@ -35,6 +35,8 @@ K = 3                                           # D8.3 A, auf P00 gewaehlt
 K_EMPFINDLICHKEIT = (2, 3, 5)
 FENSTER_RINGE = 2                               # D8.2 B: derselbe Ring ±2 Ringe
 STUFE_SIGMA = 4.0                               # Stufe eines Sollwerts: |Δ| > 4 robuste σ der Ring-zu-Ring-Differenzen
+STUFE_ANTEIL = 0.05                             # sonst konstanter Sollwert (robuste σ = 0): Stufe ab 5 % Änderung (ML32)
+ERWARTET = round(1 - SOLL, 10)                  # so viele Ringe lässt das Band ohne jede Abweichung außerhalb
 MIN_RINGE, MIN_BOHRUNGEN = 5, 2                 # kleinstes Band einer Klasse
 SOLLWERTE = ("stuetzdruck_median", "schneidraddrehzahl_median")
 ANTWORT = "se_rot_median"                       # Standard: spezifische Energie (D5, H02)
@@ -210,7 +212,9 @@ def _ereignis_beleg(ev, a: int, b: int, klassen: tuple[str, ...]) -> str | None:
 
 
 def stufen(ringe: pd.DataFrame, sollwerte=SOLLWERTE, sigma: float = STUFE_SIGMA) -> list[dict]:
-    """Stufen in einem Sollwert von Ring zu Ring (|Δ| > sigma robuste σ der Differenzen): Belege fuer den Betrieb."""
+    """Stufen in einem Sollwert von Ring zu Ring: Belege fuer den Betrieb. Regel: |Δ| > sigma robuste σ der Differenzen.
+    Steht ein Sollwert in den meisten Ringen still, ist die robuste σ null und sagt nichts: dann
+    zaehlt eine Aenderung von mehr als 5 % des vorigen Werts (ML32). Vorher fand die Regel dort nie eine Stufe."""
     out = []
     r = ringe.sort_values("ring")
     for s in sollwerte:
@@ -222,9 +226,10 @@ def stufen(ringe: pd.DataFrame, sollwerte=SOLLWERTE, sigma: float = STUFE_SIGMA)
         if ok.sum() < 10:
             continue
         mad = float(np.median(np.abs(d[ok] - np.median(d[ok])))) * 1.4826
-        if mad <= 0:
-            continue
-        for i in np.flatnonzero(ok & (np.abs(d) > sigma * mad)):
+        with np.errstate(invalid="ignore"):
+            konstant = mad <= 1e-9 * float(np.nanmedian(np.abs(x)))              # auch Rundungsreste der Mediane
+            stufe = np.abs(d) > (STUFE_ANTEIL * np.abs(x[:-1]) if konstant else sigma * mad)
+        for i in np.flatnonzero(ok & stufe):
             out.append({"ring": int(r["ring"].iloc[i + 1]), "sollwert": s, "vorher": float(x[i]),
                         "nachher": float(x[i + 1])})
     return out
@@ -256,6 +261,25 @@ def laeufe(ringnummern: np.ndarray, flag: np.ndarray) -> list[tuple[int, int]]:
     if start is not None:
         out.append((start, vorher))
     return out
+
+
+def nach_klasse(nummern: np.ndarray, klassen: np.ndarray, hat_band: np.ndarray, aussen: np.ndarray, band: dict,
+                anlauf: np.ndarray) -> dict:
+    """Erste Frage vor jeder Ursache (ML32, Decision Log 2026-12-22): Liegt in einer Klasse mehr ausserhalb, als das Band
+    ohne jede Abweichung ausserhalb laesst (20 %)? Je Klasse, weil der Anteil ueber alle Klassen eine auffaellige
+    verdeckt. ``ueber`` ist nur dieser Vergleich, kein Test: Nachbarringe haengen zusammen, darum stehen die Laeufe
+    dabei, und die Zahl der Bohrungen, auf denen das Band ruht. Die Anlaufphase zaehlt getrennt: Das Band entsteht ohne
+    sie, die 20 % gelten dort nicht. Klassen ohne Band werden genannt, nicht verglichen."""
+    zeilen, gilt = [], hat_band & ~anlauf
+    for c in sorted(set(klassen[gilt].tolist())):
+        m = gilt & (klassen == c)
+        n, a = int(m.sum()), int((aussen & m).sum())
+        zeilen.append({"klasse": c, "ringe": n, "ausserhalb": a, "anteil": a / n, "ueber": bool(a / n > ERWARTET),
+                       "laeufe": len(laeufe(nummern[m], aussen[m])), "bohrungen": band[c].get("bohrungen")})
+    ohne = {c: int(((klassen == c) & ~hat_band).sum()) for c in sorted(set(klassen[~hat_band].tolist()))}
+    return {"erwartet": ERWARTET, "klassen": zeilen, "ueber": [z["klasse"] for z in zeilen if z["ueber"]],
+            "anlaufphase": {"ringe": int((hat_band & anlauf).sum()), "ausserhalb": int((aussen & anlauf).sum())},
+            "ohne_band": ohne}
 
 
 def markov(flag: np.ndarray) -> dict:
@@ -387,6 +411,7 @@ def pruefen(ringe: pd.DataFrame, band: dict, groesse: str, klasse_ring: pd.Serie
             "groesse": groesse, "k": k, "fenster_ringe": FENSTER_RINGE, "ringe": int(len(r)),
             "ringe_mit_band": int(hat_band.sum()), "ausserhalb": gesamt,
             "anteil_ausserhalb": float(gesamt / hat_band.sum()) if hat_band.sum() else None,
+            "nach_klasse": nach_klasse(nummern, kl, hat_band, aussen, band, np.isin(nummern, list(anlauf))),
             "je_klasse": zaehl,
             "h10_anteil_erklaert": float(erklaert / gesamt) if gesamt else None,
             "geologie_moeglich_je_k": empf,

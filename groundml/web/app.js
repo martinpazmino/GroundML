@@ -52,7 +52,7 @@ const KNOTEN = [
   { id: "band", name: "Erwartungsband", kat: "pruefung", icon: "band", x: 350, y: 580,
     zweck: "P10–P90 einer Antwort je Klasse aus den Ringen der Bohrungsfenster, konform ausgeglichen (M5)" },
   { id: "abweichung", name: "Abweichungsprüfung", kat: "pruefung", icon: "abweichung", x: 640, y: 580,
-    zweck: "Ringe außerhalb des Bands: Maschine → Betrieb → unerklärt, vereinbar mit Geologie (H10)" },
+    zweck: "Je Klasse: liegt mehr außerhalb, als das Band ohnehin lässt? Dann die Belege aus Maschine und Betrieb (H10)" },
   { id: "ringe", name: "Ringe über Station", kat: "vorhersage", icon: "ringe", x: 1070, y: 100,
     zweck: "Vorhersage, Längsschnitt und Bohrungen entlang der Achse" },
   { id: "abstand", name: "Übereinstimmung nach Abstand", kat: "vorhersage", icon: "abstand", x: 1070, y: 230,
@@ -227,7 +227,6 @@ function knotenZustand(id) {
   if (id === "bewertung" && !b.gewaehlt) return "warn";
   if (["vorhersage", "ringe", "abstand", "h09"].includes(id) && !b.gewaehlt) return "leer";
   if (["band", "abweichung"].includes(id) && !(b.band && b.band.groesse)) return "leer";
-  if (id === "abweichung" && b.band.zusammenfassung.je_klasse.geologie_moeglich > 0) return "warn";
   if (id === "zusammensetzung") return !b.zusammensetzung ? "leer" : b.zusammensetzung.gewaehlt ? "ok" : "warn";
   return "ok";
 }
@@ -261,7 +260,8 @@ function knotenUnter(id) {
     case "band": return b && b.band && b.band.groesse ? `${merkmalKurz(b.band.groesse)} · ${Object.keys(b.band.baender[b.band.groesse]).length} Klassen` : "";
     case "abweichung": {
       const z = b && b.band && b.band.zusammenfassung;
-      return z ? `${z.ausserhalb} außerhalb · ${z.je_klasse.geologie_moeglich} ⚑` : "";
+      const n = z && z.nach_klasse;
+      return n ? `${n.ueber.length} von ${n.klassen.length} Klassen über ${prozent(n.erwartet)}` : z ? `${z.ausserhalb} außerhalb` : "";
     }
     case "zusammensetzung": {
       const z = b && b.zusammensetzung;

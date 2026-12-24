@@ -197,8 +197,11 @@ def test_ueberblick_liest_nur_was_bericht_und_datenlage_haben(ap, lauf):
     assert {"ausserhalb", "ringe_mit_band"} <= set(z)
     assert {"maschine", "betrieb", "geologie_moeglich", "unerklaert_kurz", "nicht_pruefbar"} == set(z["je_klasse"])
     assert sum(z["je_klasse"].values()) == z["ausserhalb"]
+    assert {"erwartet", "klassen", "ueber", "anlaufphase", "ohne_band"} == set(z["nach_klasse"])                                # ML32
+    assert {"klasse", "ringe", "ausserhalb", "anteil", "ueber", "laeufe", "bohrungen"} == set(z["nach_klasse"]["klassen"][0])
     assert isinstance(b["einordnung"], list) and isinstance(b["hinweise"], list)
     text = (WEB / "ueberblick.js").read_text("utf-8")
+    assert 'ueber.length ? "offen" : "ok"' in text                                  # ML32: ueber 20 % ist keine Warnung
     assert "b.einordnung" in text and "b.hinweise" in text                          # die Vorbehalte stehen immer daneben
 
 

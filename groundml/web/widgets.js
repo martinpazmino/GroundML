@@ -541,30 +541,47 @@ const WIDGETS = {
 
   // ------------------------------------------------------------------ Abweichungsprüfung (M5, H10)
   abweichung(steuerung, haupt, fuss) {
-    steuerung.append(gruppe("Reihenfolge der Belege (±2 Ringe)", el("ol", { klasse: "klein", stil: "margin:0;padding-left:1.2rem" },
+    steuerung.append(gruppe("Drei Fragen, in dieser Reihenfolge", el("ol", { klasse: "klein", stil: "margin:0;padding-left:1.2rem" },
+      el("li", { text: "Liegt in einer Klasse mehr außerhalb, als das Band ohnehin lässt?" }), el("li", { text: "Ist es mehr, als der Zufall erwarten lässt?" }),
+      el("li", { text: "Erst dann: welche Belege liegen daneben?" }))),
+      gruppe("Reihenfolge der Belege (±2 Ringe)", el("ol", { klasse: "klein", stil: "margin:0;padding-left:1.2rem" },
       el("li", { text: "Maschine: Wartung, Werkzeugwechsel" }), el("li", { text: "Betrieb: Anlaufphase, Stufe im Sollwert (nur wenn ihr Beitrag die Überschreitung deckt), Stillstand" }),
       el("li", { text: "ohne Beleg: nicht prüfbar, wenn Berichte fehlen; sonst ab k Ringen in Folge vereinbar mit Geologie" }))),
       gruppe("Datenschutz", el("p", { klasse: "klein leise", stil: "margin:0", text: "Aus den Schichtberichten nur Ring, Zeit und Tätigkeit; Schicht, Namen und Freitext nie (DSGVO, § 87 BetrVG)." })));
     ergebnisOder(haupt, (erg, b) => {
       const bd = b.band;
       if (!bd || !bd.groesse) { haupt.append(leer("Keine Prüfung: kein Band.")); return; }
-      const z = bd.zusammenfassung, j = z.je_klasse;
+      const z = bd.zusammenfassung, j = z.je_klasse, n = z.nach_klasse;
+      haupt.append(el("h3", { text: "1. Liegt mehr außerhalb, als das Band ohnehin lässt?" }));
+      if (!n) haupt.append(el("p", { klasse: "hinweis", text: "Dieser Lauf kommt aus einer älteren Version: neu ausführen, dann steht hier der Anteil je Klasse." }));
+      else {
+        haupt.append(tabelle(["Klasse im Längsschnitt", "Ringe", "außerhalb", "Anteil", `über ${prozent(n.erwartet)}?`, "Läufe", "Bohrungen des Bands"],
+          [...n.klassen.map((k) => ({ klasse: k.ueber ? "gewaehlt" : "", zellen: [klasseChip(k.klasse, b.klassen), k.ringe, k.ausserhalb, prozent(k.anteil), k.ueber ? "ja" : "nein", k.laeufe, k.bohrungen == null ? "–" : k.bohrungen] })),
+            ...(n.anlaufphase.ringe ? [["Anlaufphase, zählt getrennt", n.anlaufphase.ringe, n.anlaufphase.ausserhalb, prozent(n.anlaufphase.ausserhalb / n.anlaufphase.ringe), "nicht verglichen", "–", "–"]] : []),
+            ...Object.entries(n.ohne_band).map(([k, r]) => [klasseChip(k, b.klassen), r, "–", "–", "kein Band", "–", "–"])], { zahlen: [1, 2, 3, 5, 6] }));
+        haupt.append(el("p", { klasse: "leise klein", text: `Das Band ist für ${prozent(1 - n.erwartet)} der Ringe ausgelegt: ohne jede Abweichung liegen ${prozent(n.erwartet)} außerhalb. Es entsteht ohne die Anlaufphase, darum zählt sie getrennt. Über alle Ringe sind es ${prozent(z.anteil_ausserhalb)} (${z.ausserhalb} von ${z.ringe_mit_band}); dieser Anteil allein kann eine auffällige Klasse verdecken. Der Vergleich ist kein Test: Auch ohne jede Abweichung läge etwa jede zweite Klasse etwas darüber, Nachbarringe hängen zusammen, und ein Band aus wenigen Bohrungen kann selbst zu eng sein.` }));
+      }
+      haupt.append(el("h3", { text: "2. Ist es mehr als der Zufall?" }));
+      haupt.append(el("p", { klasse: "klein", text: z.zufall
+        ? `Ohne jede Abweichung wären etwa ${zahl(z.zufall.laeufe_ab_k, 1)} Läufe ab ${z.k} Ringen zu erwarten; gefunden sind ${bd.laeufe.filter((l) => l.ringe >= z.k).length}.`
+        : "Die Referenzfenster haben zu wenige Ringe außerhalb, um die Zahl zufälliger Läufe zu schätzen." }));
+      haupt.append(el("p", { klasse: "hinweis", text: "Ob die Belege mehr Ringe treffen, als sie es zufällig täten, vergleicht diese Version nicht. „Erklärt“ heißt unter 3 deshalb nur: Ein Beleg liegt daneben." }));
+      haupt.append(el("h3", { text: "3. Welche Belege liegen daneben? (geplante Regel)" }));
       haupt.append(el("div", { klasse: "kacheln" },
-        kachel(`${z.ausserhalb}`, "Ringe außerhalb des Bands", `${prozent(z.anteil_ausserhalb)} von ${z.ringe_mit_band}; erwartet etwa 20 %`),
-        kachel(prozent(z.h10_anteil_erklaert), "erklärt (H10)", `Maschine ${j.maschine}, Betrieb ${j.betrieb} Ringe`),
+        kachel(prozent(z.h10_anteil_erklaert), "mit Beleg (H10)", `Maschine ${j.maschine}, Betrieb ${j.betrieb} von ${z.ausserhalb} Ringen`),
         kachel(`⚑ ${j.geologie_moeglich}`, "vereinbar mit Geologie", `${bd.laeufe.filter((l) => l.klasse === "geologie_moeglich").length} Läufe ≥ ${z.k} Ringe`),
         kachel(`${j.nicht_pruefbar}`, "nicht prüfbar", z.berichte ? `Berichte decken ${prozent(z.abdeckung_berichte)} der Ringe` : "keine Schichtberichte im Paket")));
       if (!z.berichte) haupt.append(el("p", { klasse: "hinweis", text: "Das Paket hat keine Schichtberichte: Maschine und Betrieb sind nicht prüfbar, nichts wird geologisch gedeutet." }));
-      haupt.append(el("h3", { text: "Ringe außerhalb des Bands nach Ursache" }));
+      haupt.append(el("h4", { text: "Ringe außerhalb des Bands nach Beleg" }));
       haupt.append(bandDiagramm(haupt, erg.ringe, b.klassen, { groesse: bd.groesse }));
-      haupt.append(tabelle(["Ursache", "Ringe", "Läufe"], Object.entries(URSACHEN).map(([k, u]) =>
+      haupt.append(tabelle(["Beleg", "Ringe", "Läufe"], Object.entries(URSACHEN).map(([k, u]) =>
         [el("span", {}, el("b", { stil: `color:${farbe(u.farbe)}`, text: u.zeichen }), ` ${u.text}`), j[k], bd.laeufe.filter((l) => l.klasse === k).length]), { zahlen: [1, 2] }));
       haupt.append(el("p", { klasse: "hinweis info", text: "Eine unerklärte Abweichung beweist keine geologische Ursache: sie sagt nur, dass Maschine und Betrieb sie nicht erklären. Nachsehen (Ortsbrust, Ausbruch, Bericht), nie den Längsschnitt korrigieren." }));
       const filter = zustand.abwFilter || "gedeutet";
       steuerung.append(gruppe("Läufe zeigen", wahl(["gedeutet", "alle"], filter, (v) => (v === "gedeutet" ? "ohne kurze" : "alle"), (v) => { zustand.abwFilter = v; fensterZeigen(); })));
       const laeufe = bd.laeufe.filter((l) => filter === "alle" || l.klasse !== "unerklaert_kurz");
-      haupt.append(el("h3", { text: `Läufe (${laeufe.length} von ${bd.laeufe.length})` }));
-      haupt.append(tabelle(["Ringe", "Anzahl", "Richtung", "Ursache", "Beleg"], laeufe.map((l) => {
+      haupt.append(el("h4", { text: `Läufe (${laeufe.length} von ${bd.laeufe.length})` }));
+      haupt.append(tabelle(["Ringe", "Anzahl", "Richtung", "Zuordnung", "Beleg"], laeufe.map((l) => {
         const u = URSACHEN[l.klasse];
         return [l.von === l.bis ? String(l.von) : `${l.von}–${l.bis}`, l.ringe, l.richtung,
           el("span", {}, el("b", { stil: `color:${farbe(u.farbe)}`, text: u.zeichen }), ` ${u.text}`), satz(l.grund)];

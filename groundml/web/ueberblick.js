@@ -50,10 +50,15 @@ function frageGeltung(b) {
 function frageAbweichung(b) {
   const titel = "Wo weicht der Vortrieb ab?", bd = b.band;
   if (!bd || !bd.groesse) return frage(titel, "offen", "Kein Band", "", [bd && bd.hinweis ? satz(bd.hinweis) : null], ["band"]);
-  const z = bd.zusammenfassung, j = z.je_klasse;
-  return frage(titel, j.geologie_moeglich ? "warn" : "ok", `${z.ausserhalb} von ${z.ringe_mit_band}`, "Ringen außerhalb des Bands",
-    [`⚑ ${j.geologie_moeglich} vereinbar mit Geologie: dort nachsehen.`,
-      `${j.maschine} durch die Maschine erklärt, ${j.betrieb} durch den Betrieb, ${j.unerklaert_kurz} zu kurz${j.nicht_pruefbar ? `, ${j.nicht_pruefbar} nicht prüfbar` : ""}.`],
+  const n = bd.zusammenfassung.nach_klasse;                        // ML32: je Klasse gegen den Anteil, den das Band ohnehin außerhalb lässt
+  if (!n) return frage(titel, "offen", "Nicht verglichen", "", ["Dieser Lauf kommt aus einer älteren Version. Neu ausführen, dann steht hier der Anteil je Klasse."], ["abweichung"]);
+  const soll = prozent(n.erwartet), ueber = n.klassen.filter((k) => k.ueber), rest = n.klassen.filter((k) => !k.ueber);
+  return frage(titel, ueber.length ? "offen" : "ok", ueber.length ? `${ueber.length} von ${n.klassen.length}` : "In keiner Klasse",
+    ueber.length ? `Klassen über ${soll}` : `mehr als ${soll}`,
+    [`Das Band lässt ohne jede Abweichung ${soll} der Ringe außerhalb${n.anlaufphase.ringe ? "; die Anlaufphase zählt nicht mit" : ""}.`,
+      ...ueber.map((k) => `${k.klasse}: ${k.ausserhalb} von ${k.ringe} Ringen außerhalb (${prozent(k.anteil)}), in ${k.laeufe} ${k.laeufe === 1 ? "Lauf" : "Läufen"}.`),
+      rest.length ? `${ueber.length ? "Nicht darüber: " : ""}${rest.map((k) => `${k.klasse} ${prozent(k.anteil)}`).join(", ")}.` : null,
+      ueber.length ? "Ob das mehr ist als Zufall, ist offen: Auch ohne jede Abweichung läge etwa jede zweite Klasse etwas darüber." : null],
     ["abweichung", "band"]);
 }
 

@@ -53,6 +53,16 @@ def test_lauf_bringt_jede_ursache_an_ihren_platz(bericht):
     assert len(v) == 900 and set(v["band_flag"]) <= {"ja", "nein", "kein Band"}
 
 
+def test_der_anteil_ueber_alles_verdeckt_eine_klasse(bericht):
+    """ML32: Insgesamt liegt weniger ausserhalb, als das Band ohnehin laesst, im Geschiebemergel aber mehr."""
+    z = bericht[0]["band"]["zusammenfassung"]
+    n = z["nach_klasse"]
+    assert z["anteil_ausserhalb"] < n["erwartet"] and n["ueber"] == ["Geschiebemergel"]
+    assert sum(k["ausserhalb"] for k in n["klassen"]) + n["anlaufphase"]["ausserhalb"] == z["ausserhalb"]
+    assert sum(k["ringe"] for k in n["klassen"]) + n["anlaufphase"]["ringe"] == z["ringe_mit_band"]
+    assert n["ohne_band"] == {"gemischt": 50} and n["anlaufphase"]["ringe"] == 60
+
+
 def test_anteile_in_prozent_werden_bruchteile(bericht):
     z = bericht[0]["zusammensetzung"]
     assert z is not None and all(0 <= r["mae"] <= 1 for r in z["bewertung"])
