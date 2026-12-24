@@ -2,7 +2,10 @@
 die Seite laedt es, und ein Lauf bringt jede erfundene Ursache an ihren Platz (GroundTunnel docs/08)."""
 from __future__ import annotations
 
+import hashlib
 import json
+import sys
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -17,6 +20,20 @@ from groundml.server import app_bauen
 # Ereignisse des Beispielvortriebs (GroundTunnel groundtunnel/beispiel.py): Verschleiss vor dem Werkzeugwechsel an
 # Ring 337, Druckstufe des Bedieners ab Ring 580, Sandlinse um die Ringe 790–815, Anlaufphase 60 Ringe
 VERSCHLEISS, DRUCKSTUFE, LINSE, ANLAUF = 333, 583, 800, 45
+REFERENZ = Path(__file__).parent / "referenz_beispiel.json"
+
+
+def ergebnis(b: dict, v: pd.DataFrame) -> dict:
+    """Das Ergebnis eines Laufs in den Zahlen, auf die es ankommt; ohne Texte, die sich aendern duerfen."""
+    z = b["band"]["zusammenfassung"]
+    klassen = v["vorhersage"].fillna("–").astype(str)
+    return {"gewaehlt": b["gewaehlt"], "bewertung": {m["modell"]: [m["balanced_accuracy"], m["kappa"]] for m in b["bewertung"]},
+            "vorhersage": {"ringe": klassen.value_counts().sort_index().to_dict(),
+                           "sha256": hashlib.sha256("\n".join(klassen).encode()).hexdigest()},
+            "anwendbar": int((v["anwendbar"] == "ja").sum()), "abdeckung": b["konform"]["abdeckung"],
+            "band": {"je_klasse": z["je_klasse"], "gegen_soll": {s["klasse"] or "alle": [s["ringe"], s["ausserhalb"], s["ueberschuss"]]
+                                                                for s in z["gegen_soll"]},
+                     "laeufe": [[l["von"], l["bis"], l["klasse"]] for l in b["band"]["laeufe"]]}}
 
 
 @pytest.fixture(scope="module")
@@ -51,6 +68,15 @@ def test_lauf_bringt_jede_ursache_an_ihren_platz(bericht):
     assert b["band"]["zusammenfassung"]["berichte"] and b["band"]["zusammenfassung"]["abdeckung_berichte"] == 1
     v = pd.read_parquet(ziel / "vorhersage.parquet")
     assert len(v) == 900 and set(v["band_flag"]) <= {"ja", "nein", "kein Band"}
+
+
+def test_ergebnis_ist_das_festgehaltene(bericht):
+    """Eine Aenderung an Seite, Texten oder Ausgabe darf das Ergebnis nicht aendern (docs/07, Keeping it current). Ist die Aenderung
+    gewollt: Entscheidung in docs/05, dann `python tests/test_beispiel.py` schreibt die Datei neu."""
+    b, ziel = bericht
+    neu = json.loads(json.dumps(ergebnis(b, pd.read_parquet(ziel / "vorhersage.parquet"))))
+    alt = json.loads(REFERENZ.read_text(encoding="utf-8"))
+    assert {k for k in alt if neu.get(k) != alt[k]} == set(), "das Ergebnis des Beispiels hat sich geändert"
 
 
 def test_auffaellig_ist_noch_nicht_belegt(bericht):
@@ -120,3 +146,12 @@ def test_stillstaende_nahe_den_uebergaengen(bericht):
     assert any(f["art"] == "taetigkeit_dauer[werkzeugwechsel]" and f["ring"] in (337, "337") for f in s["faelle"])
     v = pd.read_parquet(ziel / "vorhersage.parquet")
     assert "uebergang_abstand_ringe" in v and (v["uebergang_abstand_ringe"] == 0).sum() == 2 * s["uebergaenge"]
+
+
+if __name__ == "__main__":                                      # Referenz neu schreiben, nur nach einer Entscheidung
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        lauf = ausfuehren(BEISPIEL_ORDNER, Path(tmp), bootstrap=200)
+        daten = ergebnis(lauf, pd.read_parquet(Path(tmp) / "vorhersage.parquet"))
+    REFERENZ.write_text(json.dumps(daten, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    print(REFERENZ, file=sys.stderr)

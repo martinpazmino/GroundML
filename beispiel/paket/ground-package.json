@@ -5,20 +5,20 @@
   "next": "ground-ml",
   "dictionary": "ground-dict@0.11",
   "crs": "EPSG:25832",
-  "created": "2026-12-21T15:01:09Z",
+  "created": "2026-12-24T23:26:31Z",
   "files": [
     {
       "path": "tabellen/ringtabelle.parquet",
       "type": "Ringtabelle",
       "thema": "ringtabelle",
-      "sha256": "0fd3c8f1a04d644043838f367925aff0fceb9f9f4620fed18b8585130acd3ba7",
+      "sha256": "9149ed11ebcd4fe968599597d8288e83aa94eb5677efdb9d434dec860060a54a",
       "rows": 900
     },
     {
       "path": "tabellen/bohrungsfenster.parquet",
       "type": "Bohrungsfenster",
       "thema": "bohrungsfenster",
-      "sha256": "093ca46b82ce8b0eb8151fe7e767031083c21c89a9e6a2b82db43e0febf03bc1",
+      "sha256": "725f9ea010f7f396c007f49ec105db6d130e25f6e71161267edf6ff23c65b7e9",
       "rows": 51
     },
     {
@@ -38,7 +38,7 @@
     {
       "path": "bericht.json",
       "type": "Bericht",
-      "sha256": "92c2c76a8017e46ebacddbcac1e14ab94d63818dec2e15595c19cbb29dcefba2"
+      "sha256": "86635b9bfee6c111310b075ed3ac13825d5a47ca92c13fca079b7f9a05a6d87f"
     }
   ],
   "inherits": [
