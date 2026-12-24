@@ -2,6 +2,15 @@
 
 ## 0.6.0 – unreleased
 
+- **Deviation check with a counter-check** (ML32, ML33, [docs/02 §6](docs/02_method_from_the_vault.md)):
+  - before the attribution, `lernen`, the overview and the widget report the share of rings outside per class against
+    the 20 % the band leaves outside by design, and the explained runs against the same evidence shifted along the
+    drive; the verdict says whether the attribution is supported, not supported or not assessable;
+  - `lernen --zuordnung <csv>` translates the units of the Längsschnitt to the classes of the Bohrungen (shares added,
+    75 % rule again); without it a hint names the units no Bohrung knows and how many rings stay unchecked;
+  - fixed: steps of an operator control that is constant at most rings (e.g. the cutterhead speed) were never found,
+    because the robust spread of its differences is 0; for such a control a change of more than 5 % now counts.
+    Others keep the limit of 4 robust σ.
 - **Page: one view at a time, and an overview** (ML31, [docs/06 §1](docs/06_web_page.md)): the chosen widget stands at the top in
   full size, the workflow is a view of its own, and *Überblick* answers four questions from the last run with its
   reservations. Kennzahlen carry their names, numbers a decimal comma; names of near Bohrungen no longer overlap; *back*

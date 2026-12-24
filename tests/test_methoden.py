@@ -103,6 +103,61 @@ def test_stufe_erklaert_nur_in_richtung_des_sollwerts():
         assert lauf["klasse"] == "geologie_moeglich", lauf
 
 
+def _stufen(drehzahl):
+    ringe = pd.DataFrame({"ring": np.arange(1, len(drehzahl) + 1), "schneidraddrehzahl_median": drehzahl})
+    return [(s["ring"], s["vorher"], s["nachher"]) for s in bd.stufen(ringe)]
+
+
+def test_stufe_eines_sonst_konstanten_sollwerts():
+    """ML32: Steht der Sollwert in den meisten Ringen still, ist die robuste Streuung null; dann zaehlt eine Aenderung von
+    mehr als 5 %. Vorher fand die Pruefung dort nie eine Stufe."""
+    halb = np.repeat([1.5, 2.5], 100)
+    assert _stufen(halb) == [(101, 1.5, 2.5)]
+    assert _stufen(halb[::-1]) == [(101, 2.5, 1.5)]
+    assert _stufen(np.repeat([2.0, 2.08], 100)) == []                                  # 4 %: keine Stufe
+    assert _stufen(np.repeat([2.0, 2.12], 100)) == [(101, 2.0, 2.12)]                  # 6 %
+    assert _stufen(np.full(200, 1.5)) == []
+    mit_luecke = halb.copy()
+    mit_luecke[[20, 100]] = np.nan                                                     # an der Luecke gibt es keinen Vergleich
+    assert _stufen(mit_luecke) == []
+    rest = np.repeat([0.3, 0.1 + 0.2], 100)                                            # Rundungsrest ist keine Bewegung
+    assert _stufen(np.concatenate([rest, np.full(100, 0.4)])) == [(201, 0.1 + 0.2, 0.4)]
+
+
+def test_stufe_eines_bewegten_sollwerts_bleibt_die_alte_regel():
+    x = np.repeat([1.5, 2.5], 100) + np.random.default_rng(0).normal(0, 0.01, 200)
+    assert [s[0] for s in _stufen(x)] == [101]
+    x = np.repeat([1.5, 1.7], 100) + np.random.default_rng(0).normal(0, 0.1, 200)      # 13 %, aber im Rauschen
+    assert 101 not in [s[0] for s in _stufen(x)]
+
+
+def test_ausserhalb_je_klasse_gegen_den_anteil_des_bands():
+    """ML32: Der Anteil ueber alle Klassen (18 %) liegt unter 20 % und verdeckt B mit 45 %; die Anlaufphase zaehlt nicht
+    mit, weil das Band ohne sie entsteht."""
+    n = {"A": 600, "B": 300, "C": 50}                                                  # C hat kein Band
+    kl = np.repeat(list(n), list(n.values()))
+    nr = np.arange(1, len(kl) + 1)
+    y = np.where(kl == "A", np.where(nr % 20 == 0, 5.0, 0.0), np.where(nr % 20 < 9, 5.0, 0.0))
+    ringe = pd.DataFrame({"ring": nr, "se_rot_median": y})
+    band = {c: {"band": True, "lo": -1.0, "hi": 1.0} for c in "AB"} | {"C": {"band": False}}
+    z = bd.pruefen(ringe, band, "se_rot_median", pd.Series(kl))["zusammenfassung"]
+    alle, a, b = z["gegen_soll"]
+    assert z["anteil_ausserhalb"] < alle["soll"] == 0.2 and not alle["ueberschuss"] and not a["ueberschuss"]
+    assert (b["klasse"], b["ringe"], b["ausserhalb"], b["ueberschuss"]) == ("B", 300, 135, True) and b["ki95"][0] > 0.2
+    assert z["urteil"]["stand"] == "mehr" and "B" in z["urteil"]["text"]
+    ringe["anlaufphase"] = np.where(kl == "B", "ja", "nein")
+    z = bd.pruefen(ringe, band, "se_rot_median", pd.Series(kl))["zusammenfassung"]
+    assert [s["klasse"] for s in z["gegen_soll"]] == [None, "A"] and z["urteil"]["stand"] == "nicht_mehr"
+
+
+def test_genau_der_anteil_des_bands_ist_kein_ueberschuss():
+    """1 − 0,8 ist als Gleitkommazahl kleiner als 0,2: gerundet, sonst laege genau ein Fuenftel darueber."""
+    nr = np.arange(500)
+    ringe = pd.DataFrame({"ring": nr, "se_rot_median": np.where(nr % 5 == 0, 5.0, 0.0)})
+    z = bd.pruefen(ringe, {"A": {"band": True, "lo": -1.0, "hi": 1.0}}, "se_rot_median", pd.Series(["A"] * 500))["zusammenfassung"]
+    assert z["gegen_soll"][0]["anteil"] == 0.2 and not z["gegen_soll"][0]["ueberschuss"] and z["urteil"]["stand"] == "nicht_mehr"
+
+
 def test_beleg_reihenfolge_maschine_vor_betrieb():
     ringe, band, kl, ber = _reihe()                                                   # Stufe und Wartung: Maschine zuerst
     ber = pd.concat([ber, pd.DataFrame({"ring_von": [37], "ring_bis": [37], "taetigkeit": ["Wartung"]})])

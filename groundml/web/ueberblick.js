@@ -50,10 +50,14 @@ function frageGeltung(b) {
 function frageAbweichung(b) {
   const titel = "Wo weicht der Vortrieb ab?", bd = b.band;
   if (!bd || !bd.groesse) return frage(titel, "offen", "Kein Band", "", [bd && bd.hinweis ? satz(bd.hinweis) : null], ["band"]);
-  const z = bd.zusammenfassung, j = z.je_klasse;
-  return frage(titel, j.geologie_moeglich ? "warn" : "ok", `${z.ausserhalb} von ${z.ringe_mit_band}`, "Ringen außerhalb des Bands",
-    [`⚑ ${j.geologie_moeglich} vereinbar mit Geologie: dort nachsehen.`,
-      `${j.maschine} durch die Maschine erklärt, ${j.betrieb} durch den Betrieb, ${j.unerklaert_kurz} zu kurz${j.nicht_pruefbar ? `, ${j.nicht_pruefbar} nicht prüfbar` : ""}.`],
+  const z = bd.zusammenfassung, u = z.urteil;                      // ML32: erst der Anteil je Klasse, dann der Zufall
+  if (!u) return frage(titel, "offen", "Nicht verglichen", "", ["Dieser Lauf kommt aus einer älteren Version. Neu ausführen, dann steht hier der Anteil je Klasse."], ["abweichung"]);
+  const soll = prozent(z.gegen_soll[0].soll), klassen = z.gegen_soll.slice(1), ueber = klassen.filter((k) => k.ueberschuss), g = z.gegen_zufall.regeln.geplant;
+  return frage(titel, { mehr: "warn", nicht_mehr: "ok", offen: "offen" }[u.stand],
+    ueber.length ? `${ueber.length} von ${klassen.length}` : u.stand === "mehr" ? "Insgesamt" : "In keiner Klasse", ueber.length ? `Klassen belegt über ${soll}` : `belegt mehr als ${soll}`,
+    [`Das Band lässt ohne jede Ursache ${soll} der Ringe außerhalb. Hier: ${klassen.map((k) => `${k.klasse} ${prozent(k.anteil)}${k.ki95 ? ` (95\u00a0%: ${spanne(k.ki95)})` : " (zu wenige Ringe für ein Intervall)"}`).join(", ")}.`,
+      g ? `Einen Beleg aus Maschine oder Betrieb haben ${prozent(g.anteil)} der Läufe, zufällig wären es ${prozent(g.zufall)}.` : `Kein Vergleich mit dem Zufall: ${z.gegen_zufall.grund}.`,
+      u.gestuetzt ? "Die Zuordnung zu Ursachen ist gestützt." : u.gestuetzt === null ? "Die Zuordnung zu Ursachen ist nicht beurteilbar." : "Die Zuordnung zu Ursachen ist damit nicht gestützt, aber auch nicht widerlegt."],
     ["abweichung", "band"]);
 }
 

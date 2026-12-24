@@ -18,6 +18,8 @@ D8.1–D8.3, H10, F09 §9.4, F10, F13 §13.4, F14; Attribution of Deviations; De
   Abstand vom ueblichen Sollwert der Klasse in den Fenstern) in die Richtung der Ueberschreitung zeigt und mindestens
   die Haelfte von ihr deckt: der Bediener stellt den Stuetzdruck nach dem Laengsschnitt ein, eine Stufe an einer Grenze
   des Laengsschnitts darf eine geologische Abweichung nicht wegerklaeren (Procedure Plan §2.4 Punkt 5, L01 Teil B).
+- **Gegenprobe** (ML32, Decision Log 2026-12-22): vor der Einordnung stehen der Anteil ausserhalb gegen den Anteil, den
+  das Band ohne jede Ursache draussen laesst, und der erklaerte Anteil gegen den Zufall (gegenprobe.py).
 - Aus den Schichtberichten nur Ring, Zeit und Taetigkeit; Schicht, Namen und Freitext nie (DSGVO, § 87 BetrVG).
 """
 from __future__ import annotations
@@ -27,6 +29,7 @@ import math
 import numpy as np
 import pandas as pd
 
+from . import gegenprobe as gp
 from . import tabellen as tb
 
 QUANTILE = (0.1, 0.9)
@@ -35,6 +38,7 @@ K = 3                                           # D8.3 A, auf P00 gewaehlt
 K_EMPFINDLICHKEIT = (2, 3, 5)
 FENSTER_RINGE = 2                               # D8.2 B: derselbe Ring ±2 Ringe
 STUFE_SIGMA = 4.0                               # Stufe eines Sollwerts: |Δ| > 4 robuste σ der Ring-zu-Ring-Differenzen
+STUFE_ANTEIL = 0.05                             # sonst konstanter Sollwert (robuste σ = 0): > 5 % des vorigen Werts (ML32)
 MIN_RINGE, MIN_BOHRUNGEN = 5, 2                 # kleinstes Band einer Klasse
 SOLLWERTE = ("stuetzdruck_median", "schneidraddrehzahl_median")
 ANTWORT = "se_rot_median"                       # Standard: spezifische Energie (D5, H02)
@@ -209,22 +213,25 @@ def _ereignis_beleg(ev, a: int, b: int, klassen: tuple[str, ...]) -> str | None:
             + " (±2 Ringe)")
 
 
-def stufen(ringe: pd.DataFrame, sollwerte=SOLLWERTE, sigma: float = STUFE_SIGMA) -> list[dict]:
-    """Stufen in einem Sollwert von Ring zu Ring (|Δ| > sigma robuste σ der Differenzen): Belege fuer den Betrieb."""
+def stufen(ringe: pd.DataFrame, sollwerte=SOLLWERTE, sigma: float = STUFE_SIGMA,
+           anteil: float = STUFE_ANTEIL) -> list[dict]:
+    """Stufen in einem Sollwert von Ring zu Ring: Belege fuer den Betrieb. |Δ| > sigma robuste σ der Differenzen.
+    Bleibt ein Wert an den meisten Ringen gleich, ist diese σ 0 und kein Massstab: dann zaehlt eine Aenderung um mehr
+    als `anteil` des vorherigen Werts (frueher fiel so ein Sollwert still aus der Pruefung)."""
     out = []
     r = ringe.sort_values("ring")
     for s in sollwerte:
         if s not in r.columns:
             continue
-        x = pd.to_numeric(r[s], errors="coerce").to_numpy()
+        x = pd.to_numeric(r[s], errors="coerce").to_numpy(float)
         d = np.diff(x)
         ok = np.isfinite(d)
         if ok.sum() < 10:
             continue
         mad = float(np.median(np.abs(d[ok] - np.median(d[ok])))) * 1.4826
-        if mad <= 0:
-            continue
-        for i in np.flatnonzero(ok & (np.abs(d) > sigma * mad)):
+        konstant = mad <= 1e-9 * float(np.nanmedian(np.abs(x)))                  # auch Rundungsreste der Mediane
+        grenze = anteil * np.abs(x[:-1]) if konstant else np.full(len(d), sigma * mad)
+        for i in np.flatnonzero(ok & (np.abs(d) > grenze)):
             out.append({"ring": int(r["ring"].iloc[i + 1]), "sollwert": s, "vorher": float(x[i]),
                         "nachher": float(x[i + 1])})
     return out
@@ -267,6 +274,14 @@ def markov(flag: np.ndarray) -> dict:
     return {"p_ausserhalb_bleibt": p, "mittlere_lauflaenge": (1.0 / (1.0 - p)) if p < 1 else None}
 
 
+def _stufe_zaehlt(von: int, bis: int, erklaert_soll: dict[int, float]) -> bool:
+    """Deckt der Beitrag der Sollwerte die Ueberschreitung des Laufs (F09)? Ohne Schaetzung zaehlt jede Stufe."""
+    if not erklaert_soll:
+        return True
+    deckt = [erklaert_soll[n] for n in range(von, bis + 1) if np.isfinite(erklaert_soll.get(n, np.nan))]
+    return bool(deckt and np.mean(deckt) >= 0.5)
+
+
 def _beleg(von: int, bis: int, berichte_df, stufen_liste, anlauf: set[int], erklaert_soll: dict[int, float],
            grenzen: tuple[int, int], ereignisse_df=None) -> tuple[str | None, str]:
     """Erster Beleg in der Pruefreihenfolge im Fenster ±2 Ringe um den Lauf: (klasse, begruendung). Reihenfolge:
@@ -290,8 +305,7 @@ def _beleg(von: int, bis: int, berichte_df, stufen_liste, anlauf: set[int], erkl
         if a <= s["ring"] <= b:
             name = s["sollwert"].replace("_median", "").replace("stuetzdruck", "Stützdruck").replace(
                 "schneidraddrehzahl", "Schneidraddrehzahl")
-            deckt = [erklaert_soll[n] for n in range(von, bis + 1) if np.isfinite(erklaert_soll.get(n, np.nan))]
-            if erklaert_soll and (not deckt or np.mean(deckt) < 0.5):
+            if not _stufe_zaehlt(von, bis, erklaert_soll):
                 continue                    # der Sollwert erklaert die Ueberschreitung nicht (F09)
             zusatz = ("; der Sollwert deckt die Überschreitung (F09)" if erklaert_soll
                       else "; ohne Schätzung des Sollwert-Beitrags")
@@ -375,6 +389,14 @@ def pruefen(ringe: pd.DataFrame, band: dict, groesse: str, klasse_ring: pd.Serie
     for kk in K_EMPFINDLICHKEIT:
         empf[str(kk)] = int(sum(l["ringe"] for l in lauf_liste
                                 if l["klasse"] in ("geologie_moeglich", "unerklaert_kurz") and l["ringe"] >= kk))
+    # die Anlaufphase steckt nicht im Band (H08): ihre Ringe zaehlen hier nicht als Ueberschuss
+    regulaer = hat_band & ~np.isin(nummern, list(anlauf))
+    soll = gp.gegen_soll(nummern, kl, regulaer, aussen, round(1 - SOLL, 10))
+    zufall = gp.gegen_zufall(lauf_liste, nummern, regulaer, berichte_df=berichte_df, ereignisse_df=ereignisse_df, stufen=st,
+                             stufe_zaehlt={l["lauf"]: _stufe_zaehlt(l["von"], l["bis"], erklaert_soll)
+                                           for l in lauf_liste},
+                             anlauf=anlauf, fenster=FENSTER_RINGE, maschine=tuple(MASCHINE), betrieb=tuple(BETRIEB),
+                             ereignis_klassen=("maschine", *EREIGNIS_BETRIEB))
     abdeckung = None
     if berichte_df is not None:
         abdeckung = float(np.mean([((berichte_df["ring_von"] <= n) & (berichte_df["ring_bis"] >= n)).any()
@@ -391,6 +413,7 @@ def pruefen(ringe: pd.DataFrame, band: dict, groesse: str, klasse_ring: pd.Serie
             "h10_anteil_erklaert": float(erklaert / gesamt) if gesamt else None,
             "geologie_moeglich_je_k": empf,
             "berichte": berichte_df is not None, "abdeckung_berichte": abdeckung,
+            "gegen_soll": soll, "gegen_zufall": zufall, "urteil": gp.urteil(soll, zufall),
             "stufen": st, "markov": markov(aussen[np.argsort(nummern)]),
         },
         "laeufe": lauf_liste,

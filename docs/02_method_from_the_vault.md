@@ -163,12 +163,39 @@ Phase 8 steps 3–4 of the procedure plan (D8.1–D8.3, H10; F09 §9.4, F13 §13
   nominal 80 % band covered far less later).
 - **Under the predicted ground** (RQ3): a ring is checked against the band of the class that the **Längsschnitt**
   predicts there. A class without a band (fewer than 5 rings at 2 Bohrungen) leaves its rings unchecked.
+- **Units of the Längsschnitt in the classes of the Bohrungen** (ML33, Decision Log 2026-12-22): section and Bohrungen
+  often name the same ground differently; then no band exists for these rings and only the mixed faces are checked.
+  `--zuordnung <csv>` (columns `laengsschnitt;bohrungen`, project data, never in the repository) translates the units:
+  the shares of all units of a class are added, then the 75 % rule is applied again. Used wherever the two are compared
+  (band, section as drawn, agreement by distance, composition); change points, downtime near transitions and the
+  holding of the support pressure keep the drawn units. Units without a class of the same name are named in a hint with
+  their number of rings.
+- **Counter-check before anything is called explained** (ML32, Decision Log 2026-12-22; `gegenprobe.py`), three
+  things in this order:
+  1. the share of rings outside per class **against the 20 % the band leaves outside when nothing is wrong**, with a
+     95 % interval over blocks of 50 neighbouring rings (without the learning phase, which is not in the band). Per
+     class, because the total can hide one; with the interval, because the bare share says little: without any deviation
+     about every second class lies above 20 %, while the interval reports an excess in 2–7 % of the cases (simulated
+     two-state chain, 250–800 rings, persistence 0.2–0.75). In the Beispielvortrieb 30 % of the rings in Geschiebemergel
+     lie outside, interval 17–42 %: not shown to be more than the band leaves;
+  2. the share of explained runs **against chance**: the same evidence shifted in a circle along the checkable rings,
+     all shifts (event coincidence analysis against surrogates, Donges et al. 2016). Two rules: the planned one (±2
+     rings) and *at the edge* (evidence of at least 120 min or a set-point step in the ring before, the first, the last
+     or the ring after the run). One-sided p < 0.025 per rule and an interval over runs that excludes 0;
+  3. the planned attribution (below) stays as it is, with the verdict beside it: *supported* only with an excess in 1 **and** a
+     rule above chance in 2; with fewer than 10 runs it is descriptive. *Not supported* does not prove that there
+     is no cause: a few true causes among many random runs stay below the test (the example is such a case).
+  Why: a dense log has an entry near almost every ring, so the planned rule explains nearly every run, also a random
+  one (tested on synthetic logs, `tests/test_gegenprobe.py`).
 - **Runs and evidence** (D8.2 B, D8.3 A): consecutive rings outside the band form a run. Evidence is searched in a
   window of ±2 rings around the run, in this order: **machine** (maintenance, tool change) → **operation** (learning
   phase, a step in a set-point, downtime with restart) → without evidence: **not checkable** if the shift logs do not
   cover every ring of the window, else **unexplained – consistent with a possible geological deviation** from k = 3
   consecutive rings (sensitivity 2, 3, 5), shorter runs **unexplained, shorter than k** (not interpreted). The four
   classes are those of the decision log; an unexplained deviation never proves a geological cause.
+- **What counts as a set-point step** (ML32): more than 4 robust σ of the ring-to-ring differences. A control that
+  stays constant at most rings has σ = 0, which is no scale; it used to drop out of the check silently. For such a
+  control a change of more than 5 % of the value before counts.
 - **A set-point step explains a run only in its direction** (L01 part B, procedure plan §2.4 item 5): the operator
   sets the support pressure after the Längsschnitt, so a step at a boundary of the section must not explain away a
   geological deviation. The contribution of the set-points (slope of F09 §9.4 times the distance from the usual
@@ -192,7 +219,7 @@ the support pressure at ring 347 → operation; the learning phase → operation
 not checkable; the lens of Geschiebemergel that the section does not draw and the true boundary behind the drawn one
 → unexplained, consistent with geology.
 
-Code: [`band`](../groundml/band.py).
+Code: [`band`](../groundml/band.py), [`gegenprobe`](../groundml/gegenprobe.py), [`zuordnung`](../groundml/zuordnung.py).
 
 ## 7 Composition of the face (M6)
 

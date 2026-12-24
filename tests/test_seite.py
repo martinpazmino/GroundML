@@ -197,8 +197,13 @@ def test_ueberblick_liest_nur_was_bericht_und_datenlage_haben(ap, lauf):
     assert {"ausserhalb", "ringe_mit_band"} <= set(z)
     assert {"maschine", "betrieb", "geologie_moeglich", "unerklaert_kurz", "nicht_pruefbar"} == set(z["je_klasse"])
     assert sum(z["je_klasse"].values()) == z["ausserhalb"]
+    assert {"klasse", "ringe", "ausserhalb", "anteil", "soll", "ki95", "ueberschuss"} == set(z["gegen_soll"][0])     # ML32
+    assert z["gegen_soll"][0]["klasse"] is None and all(s["klasse"] for s in z["gegen_soll"][1:])                # erst alle, dann je Klasse
+    assert {"anteil", "zufall", "p", "laeufe", "ueber_zufall"} <= set(z["gegen_zufall"]["regeln"]["geplant"])
+    assert z["urteil"]["stand"] in {"mehr", "nicht_mehr", "offen"} and "gestuetzt" in z["urteil"]
     assert isinstance(b["einordnung"], list) and isinstance(b["hinweise"], list)
     text = (WEB / "ueberblick.js").read_text("utf-8")
+    assert 'mehr: "warn", nicht_mehr: "ok", offen: "offen"' in text                 # ML32: nur Belegtes ist eine Warnung
     assert "b.einordnung" in text and "b.hinweise" in text                          # die Vorbehalte stehen immer daneben
 
 

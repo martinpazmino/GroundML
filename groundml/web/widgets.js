@@ -65,6 +65,25 @@ function kachel(wert, titel, unter) {
   return el("div", { klasse: "kachel" }, el("div", { klasse: "wert", text: wert }), el("div", { klasse: "titel", text: titel }),
     unter ? el("div", { klasse: "unter", text: unter }) : null);
 }
+/* Abweichungsprüfung, Frage 1 und 2 (ML32): mehr außerhalb, als das Band zulässt? Mehr Belege, als der Zufall trifft? */
+const spanne = (k) => (k ? `${prozent(k[0])} bis ${prozent(k[1])}` : "–");
+function gegenSoll(haupt, bd, klassen) {
+  const z = bd.zusammenfassung, soll = z.gegen_soll[0].soll, baender = bd.baender[bd.groesse] || {};
+  const zeile = (s) => [s.klasse ? klasseChip(s.klasse, klassen) : "alle zusammen", s.ringe, s.ausserhalb, prozent(s.anteil), spanne(s.ki95),
+    s.ueberschuss === null ? "zu wenige Ringe" : s.ueberschuss ? "ja" : "nein", s.klasse && baender[s.klasse] ? baender[s.klasse].bohrungen : "–"];
+  haupt.append(tabelle(["Klasse im Längsschnitt", "Ringe", "außerhalb", "Anteil", "95 %", `belegt über ${prozent(soll)}?`, "Bohrungen des Bands"],
+    [...z.gegen_soll.slice(1), z.gegen_soll[0]].map((s) => ({ klasse: s.ueberschuss ? "gewaehlt" : "", zellen: zeile(s) })), { zahlen: [1, 2, 3, 4, 6] }));
+  haupt.append(el("p", { klasse: "leise klein", text: `Das Band lässt ohne jede Ursache ${prozent(soll)} der Ringe außerhalb. Belegt ist mehr nur, wenn das ganze Intervall darüber liegt; es rechnet mit Blöcken benachbarter Ringe, weil Nachbarn zusammenhängen. ${z.ringe_mit_band} von ${z.ringe} Ringen haben ein Band; die Anlaufphase zählt hier nicht mit, weil das Band ohne sie entsteht.` }));
+}
+function gegenZufall(haupt, bd) {
+  const z = bd.zusammenfassung, g = z.gegen_zufall, namen = { geplant: "geplant: Beleg im Lauf ±2 Ringe", rand: "am Rand: langer Beleg oder Stufe, wo der Lauf beginnt oder endet" };
+  if (Object.keys(g.regeln).length) {
+    haupt.append(tabelle(["Regel", "Läufe", "mit Beleg", "zufällig", "p", "belegt mehr?"], Object.entries(g.regeln).map(([k, r]) =>
+      [namen[k], r.laeufe, prozent(r.anteil), prozent(r.zufall), zahl(r.p, 3), r.ueber_zufall ? "ja" : "nein"]), { zahlen: [1, 2, 3, 4] }));
+    haupt.append(el("p", { klasse: "leise klein", text: `Zufällig: dieselben Belege, im Kreis entlang des Vortriebs verschoben. ${g.laeufe} von ${g.laeufe_gesamt} Läufen zählen: ganz im gedeckten Bereich und nicht in der Anlaufphase.` }));
+  } else haupt.append(el("p", { klasse: "klein", text: `Kein Vergleich mit dem Zufall: ${g.grund}.` }));
+  if (z.zufall) haupt.append(el("p", { klasse: "leise klein", text: `Ohne jede Abweichung wären etwa ${zahl(z.zufall.laeufe_ab_k, 1)} Läufe ab ${z.k} Ringen zu erwarten; gefunden sind ${bd.laeufe.filter((l) => l.ringe >= z.k).length}.` }));
+}
 function ergebnisOder(haupt, fn) {
   const e = zustand.ergebnis;
   const laeuft = rechnet();
@@ -541,7 +560,10 @@ const WIDGETS = {
 
   // ------------------------------------------------------------------ Abweichungsprüfung (M5, H10)
   abweichung(steuerung, haupt, fuss) {
-    steuerung.append(gruppe("Reihenfolge der Belege (±2 Ringe)", el("ol", { klasse: "klein", stil: "margin:0;padding-left:1.2rem" },
+    steuerung.append(gruppe("Drei Fragen, in dieser Reihenfolge", el("ol", { klasse: "klein", stil: "margin:0;padding-left:1.2rem" },
+      el("li", { text: "Liegt in einer Klasse mehr außerhalb, als das Band ohnehin lässt?" }), el("li", { text: "Treffen die Belege mehr Läufe als der Zufall?" }),
+      el("li", { text: "Erst dann: welche Belege liegen daneben?" }))),
+      gruppe("Reihenfolge der Belege (±2 Ringe)", el("ol", { klasse: "klein", stil: "margin:0;padding-left:1.2rem" },
       el("li", { text: "Maschine: Wartung, Werkzeugwechsel" }), el("li", { text: "Betrieb: Anlaufphase, Stufe im Sollwert (nur wenn ihr Beitrag die Überschreitung deckt), Stillstand" }),
       el("li", { text: "ohne Beleg: nicht prüfbar, wenn Berichte fehlen; sonst ab k Ringen in Folge vereinbar mit Geologie" }))),
       gruppe("Datenschutz", el("p", { klasse: "klein leise", stil: "margin:0", text: "Aus den Schichtberichten nur Ring, Zeit und Tätigkeit; Schicht, Namen und Freitext nie (DSGVO, § 87 BetrVG)." })));
@@ -549,22 +571,29 @@ const WIDGETS = {
       const bd = b.band;
       if (!bd || !bd.groesse) { haupt.append(leer("Keine Prüfung: kein Band.")); return; }
       const z = bd.zusammenfassung, j = z.je_klasse;
+      if (z.urteil) {
+        haupt.append(el("h3", { text: "1. Liegt mehr außerhalb, als das Band ohnehin lässt?" }));
+        gegenSoll(haupt, bd, b.klassen);
+        haupt.append(el("h3", { text: "2. Treffen die Belege mehr Läufe als der Zufall?" }));
+        gegenZufall(haupt, bd);
+      } else haupt.append(el("p", { klasse: "hinweis", text: "Dieser Lauf kommt aus einer älteren Version: neu ausführen, dann stehen hier der Anteil je Klasse und der Vergleich mit dem Zufall." }));
+      haupt.append(el("h3", { text: "3. Welche Belege liegen daneben? (geplante Regel)" }));
+      if (z.urteil) haupt.append(el("p", { klasse: z.urteil.gestuetzt ? "hinweis info" : "hinweis", text: `${z.urteil.text[0].toUpperCase()}${satz(z.urteil.text.slice(1))}.${z.urteil.gestuetzt ? "" : " „Erklärt“ heißt hier nur: Ein Beleg liegt daneben. Dass es keine Ursache gibt, ist damit nicht gesagt: Einzelne echte gehen unter vielen zufälligen Läufen unter."}` }));
       haupt.append(el("div", { klasse: "kacheln" },
-        kachel(`${z.ausserhalb}`, "Ringe außerhalb des Bands", `${prozent(z.anteil_ausserhalb)} von ${z.ringe_mit_band}; erwartet etwa 20 %`),
-        kachel(prozent(z.h10_anteil_erklaert), "erklärt (H10)", `Maschine ${j.maschine}, Betrieb ${j.betrieb} Ringe`),
+        kachel(prozent(z.h10_anteil_erklaert), "mit Beleg (H10)", `Maschine ${j.maschine}, Betrieb ${j.betrieb} von ${z.ausserhalb} Ringen, mit Anlaufphase`),
         kachel(`⚑ ${j.geologie_moeglich}`, "vereinbar mit Geologie", `${bd.laeufe.filter((l) => l.klasse === "geologie_moeglich").length} Läufe ≥ ${z.k} Ringe`),
         kachel(`${j.nicht_pruefbar}`, "nicht prüfbar", z.berichte ? `Berichte decken ${prozent(z.abdeckung_berichte)} der Ringe` : "keine Schichtberichte im Paket")));
       if (!z.berichte) haupt.append(el("p", { klasse: "hinweis", text: "Das Paket hat keine Schichtberichte: Maschine und Betrieb sind nicht prüfbar, nichts wird geologisch gedeutet." }));
-      haupt.append(el("h3", { text: "Ringe außerhalb des Bands nach Ursache" }));
+      haupt.append(el("h4", { text: "Ringe außerhalb des Bands nach Beleg" }));
       haupt.append(bandDiagramm(haupt, erg.ringe, b.klassen, { groesse: bd.groesse }));
-      haupt.append(tabelle(["Ursache", "Ringe", "Läufe"], Object.entries(URSACHEN).map(([k, u]) =>
+      haupt.append(tabelle(["Beleg", "Ringe", "Läufe"], Object.entries(URSACHEN).map(([k, u]) =>
         [el("span", {}, el("b", { stil: `color:${farbe(u.farbe)}`, text: u.zeichen }), ` ${u.text}`), j[k], bd.laeufe.filter((l) => l.klasse === k).length]), { zahlen: [1, 2] }));
       haupt.append(el("p", { klasse: "hinweis info", text: "Eine unerklärte Abweichung beweist keine geologische Ursache: sie sagt nur, dass Maschine und Betrieb sie nicht erklären. Nachsehen (Ortsbrust, Ausbruch, Bericht), nie den Längsschnitt korrigieren." }));
       const filter = zustand.abwFilter || "gedeutet";
       steuerung.append(gruppe("Läufe zeigen", wahl(["gedeutet", "alle"], filter, (v) => (v === "gedeutet" ? "ohne kurze" : "alle"), (v) => { zustand.abwFilter = v; fensterZeigen(); })));
       const laeufe = bd.laeufe.filter((l) => filter === "alle" || l.klasse !== "unerklaert_kurz");
-      haupt.append(el("h3", { text: `Läufe (${laeufe.length} von ${bd.laeufe.length})` }));
-      haupt.append(tabelle(["Ringe", "Anzahl", "Richtung", "Ursache", "Beleg"], laeufe.map((l) => {
+      haupt.append(el("h4", { text: `Läufe (${laeufe.length} von ${bd.laeufe.length})` }));
+      haupt.append(tabelle(["Ringe", "Anzahl", "Richtung", "Zuordnung", "Beleg"], laeufe.map((l) => {
         const u = URSACHEN[l.klasse];
         return [l.von === l.bis ? String(l.von) : `${l.von}–${l.bis}`, l.ringe, l.richtung,
           el("span", {}, el("b", { stil: `color:${farbe(u.farbe)}`, text: u.zeichen }), ` ${u.text}`), satz(l.grund)];
