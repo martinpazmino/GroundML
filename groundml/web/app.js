@@ -1,12 +1,13 @@
 "use strict";
 /* GroundML: Seite im Stil von Orange Data Mining (docs/06). Werkzeugkasten links, Canvas aus Knoten (Widgets) und
-   Verbindungen (Kanäle), darunter das Fenster des gewählten Widgets. Gerechnet wird im Server mit dem Kern; die Seite
+   Verbindungen (Kanäle), ein Fenster je Widget. Rechts steht immer eine Ansicht in ganzer Größe (ML31): der Überblick,
+   der Workflow (Canvas) oder ein Widget. Gerechnet wird im Server mit dem Kern; die Seite
    wählt nur aus, was der Kern anbietet. Daten aus Paketen werden nur als Text eingesetzt (textContent), nie als HTML. */
 
 const zustand = {
   info: null, pakete: [], paket: null, ansicht: null, ansichtFehler: null,
   einstellungen: { halbbreite: 5, ohne_ungepruefte: false, merkmale: null, lerner: ["lda", "lr", "rf"], alpha: 0.2, bootstrap: 500 },
-  lauf: null, ergebnis: null, veraltet: true, auto: false, offen: "paket", positionen: {},
+  lauf: null, ergebnis: null, veraltet: true, auto: false, offen: "ueberblick", zuletzt: "paket", positionen: {},
 };
 
 // ---- Widgets und Kanäle (wie der Beispiel-Workflow für Orange, groundml/workflows) --------------------------------
@@ -14,6 +15,10 @@ const KATEGORIEN = [
   { id: "daten", name: "Daten" }, { id: "auswahl", name: "Auswahl" }, { id: "modell", name: "Modell" },
   { id: "bewertung", name: "Bewertung" }, { id: "vorhersage", name: "Vorhersage" }, { id: "pruefung", name: "Prüfung" },
   { id: "ausgabe", name: "Ausgabe" },
+];
+const ANSICHTEN = [
+  { id: "ueberblick", name: "Überblick", icon: "ueberblick", zweck: "Das Ergebnis des letzten Laufs in vier Fragen" },
+  { id: "workflow", name: "Workflow", icon: "workflow", zweck: "Alle Widgets und was zwischen ihnen fließt; Knoten anklicken öffnet das Widget" },
 ];
 const KNOTEN = [
   { id: "paket", name: "Ground-Paket", kat: "daten", icon: "paket", x: 40, y: 340,
@@ -74,6 +79,8 @@ const SCHRITT_TEXT = { paket: "Paket lesen", datenlage: "Datenlage und empfohlen
   stillstaende: "Stillstände nahe den Übergängen (Z5)", zusammensetzung: "Zusammensetzung",
   h09: "Zufall gegen Bohrung (H09)", ausgabe: "Paket schreiben" };
 const SYMBOLE = {
+  ueberblick: "M4 4h7v7H4z M13 4h7v4h-7z M13 10h7v10h-7z M4 13h7v7H4z",
+  workflow: "M5 9a3 3 0 1 0 0.1 0 M19 4a2.5 2.5 0 1 0 0.1 0 M19 15a2.5 2.5 0 1 0 0.1 0 M8 11l8-4 M8 13l8 4",
   paket: "M4 8l8-4 8 4v8l-8 4-8-4z M4 8l8 4 8-4 M12 12v8",
   datenlage: "M10 4a6 6 0 1 0 0.1 0 M14.5 14.5L20 20 M7 10l2 2 4-4",
   merkmale: "M4 6h2 M9 6h11 M4 12h2 M9 12h11 M4 18h2 M9 18h11",
@@ -134,8 +141,19 @@ function klassenFarbe(name, klassen) {
   const i = echte.indexOf(name);
   return i >= 0 && i < 6 ? farbe(`--c${i + 1}`) : farbe("--c-gemischt");
 }
-const zahl = (x, n = 2) => (x === null || x === undefined || Number.isNaN(x) ? "–" : Number(x).toFixed(n));
-const prozent = (x, n = 0) => (x === null || x === undefined ? "–" : `${(100 * x).toFixed(n)} %`);
+// Zahlen nur zum Anzeigen, mit Dezimalkomma wie in GroundModel und GroundTunnel (nie zum Rechnen oder Sortieren)
+const komma = (s) => s.replace(".", ",").replace(/^-/, "−");
+const zahl = (x, n = 2) => (x === null || x === undefined || Number.isNaN(x) ? "–" : komma(Number(x).toFixed(n)));
+const prozent = (x, n = 0) => (x === null || x === undefined ? "–" : `${komma((100 * x).toFixed(n))} %`);
+/* Sätze des Kerns stehen auch in Konsole und Bericht, dort mit Dezimalpunkt: hier mit Komma. Paragraphen (§9.4),
+   Versionen (0.11.0) und Kennungen (D6.1) bleiben, wie sie sind; eine Aufzählung trennt dann das Semikolon. */
+const satz = (t) => String(t).replace(/(\[[+\-−]?\d+\.\d+), (?=[+\-−]?\d+\.\d+\])/g, "$1; ").replace(/(?<![\w.§/@])(\d+)\.(\d+)(?![\d.])/g, "$1,$2");
+/* Name einer Spalte aus dem Data Dictionary („Spezifische Energie (Rotation)“ statt se_rot_median) */
+function groesseName(spalte) {
+  const s = ((zustand.ansicht && zustand.ansicht.spalten) || []).find((x) => x.spalte === spalte);
+  return (s && s.name) || merkmalKurz(spalte);
+}
+const nachKennung = (id) => ANSICHTEN.find((a) => a.id === id) || KNOTEN.find((k) => k.id === id);
 function speichernLokal(k, v) { try { localStorage.setItem("groundml." + k, JSON.stringify(v)); } catch (e) { console.warn("localStorage", e); } }
 function ladenLokal(k, standard) {
   try { const v = localStorage.getItem("groundml." + k); return v === null ? standard : JSON.parse(v); }
@@ -183,7 +201,10 @@ function status(text, laeuft = false) {
 
 // ---- Zustand der Knoten ---------------------------------------------------------------------------------------------
 function sichtbar(k) { return !k.lerner || zustand.einstellungen.lerner.includes(k.id); }
+function rechnet() { return !!zustand.lauf && ["laeuft", "wartet"].includes(zustand.lauf.zustand); }
 function knotenZustand(id) {
+  if (id === "workflow") return "";
+  if (id === "ueberblick") return !zustand.paket ? "" : rechnet() ? "laeuft" : zustand.lauf && zustand.lauf.zustand === "fehler" ? "fehler" : zustand.ergebnis && !zustand.veraltet ? "ok" : "veraltet";
   if (!zustand.paket) return id === "paket" ? "" : "leer";
   if (id === "paket") return zustand.ansichtFehler ? "fehler" : zustand.ansicht && zustand.ansicht.hinweise.length ? "warn" : "ok";
   if (id === "datenlage") {
@@ -260,19 +281,21 @@ function knotenUnter(id) {
 const kurz = (name) => ({ "Logistische Regression (L2)": "LR", "Random Forest": "RF", "LDA (Schrumpfung)": "LDA",
   "Ridge (L2)": "Ridge", "Random Forest (Regression)": "RF" }[name] || name);
 const merkmalKurz = (s) => String(s || "").replace(/_median$/, "").replace("_", " ");
-const signiert = (x) => (x === null || x === undefined ? "–" : `${x >= 0 ? "+" : ""}${x.toFixed(2)}`);
-const signiertGanz = (x) => (x === null || x === undefined ? "–" : `${x > 0 ? "+" : ""}${x}`);
+const signiert = (x) => (x === null || x === undefined ? "–" : `${x >= 0 ? "+" : ""}${zahl(x)}`);
+const signiertGanz = (x) => (x === null || x === undefined ? "–" : `${x > 0 ? "+" : ""}${komma(String(x))}`);
+const MARKE = { ok: "✓", warn: "!", fehler: "×", laeuft: "…", veraltet: "·" };
+const MARKE_TEXT = { ok: "fertig", warn: "mit Hinweis", fehler: "Fehler", laeuft: "rechnet", veraltet: "noch nicht gerechnet oder veraltet", leer: "keine Daten" };
 
 // ---- Canvas ---------------------------------------------------------------------------------------------------------
-const BREITE = 1180, HOEHE = 650, R = 30;
+const BREITE = 1180, HOEHE = 650, R = 30, RAND = 50;                 // RAND: Platz für die Beschriftung des ersten Knotens
 function position(k) { return zustand.positionen[k.id] || { x: k.x, y: k.y }; }
 function leinwandZeichnen() {
   const s = $("leinwand");
   s.textContent = "";
-  s.setAttribute("viewBox", `0 0 ${BREITE} ${HOEHE}`);
+  s.setAttribute("viewBox", `${-RAND} 0 ${BREITE + RAND} ${HOEHE}`);
   s.append(svg("defs", {}, svg("pattern", { id: "punkte", width: 20, height: 20, patternUnits: "userSpaceOnUse" },
     svg("circle", { cx: 1, cy: 1, r: 1, fill: "#2a3039" }))));
-  s.append(svg("rect", { width: BREITE, height: HOEHE, fill: "url(#punkte)" }));
+  s.append(svg("rect", { x: -RAND, width: BREITE + RAND, height: HOEHE, fill: "url(#punkte)" }));
   const sichtbare = new Map(KNOTEN.filter(sichtbar).map((k) => [k.id, k]));
   const linien = svg("g", {});
   for (const [von, nach, kanal] of VERBINDUNGEN) {
@@ -293,7 +316,7 @@ function leinwandZeichnen() {
 function knotenZeichnen(k) {
   const p = position(k);
   const z = knotenZustand(k.id);
-  const g = svg("g", { klasse: `knoten ${z} ${zustand.offen === k.id ? "gewaehlt" : ""}`, transform: `translate(${p.x},${p.y})`,
+  const g = svg("g", { klasse: `knoten ${z} ${zustand.zuletzt === k.id ? "gewaehlt" : ""}`, transform: `translate(${p.x},${p.y})`,
     tabindex: 0, role: "button", "aria-label": `${k.name}: ${k.zweck}`, style: `--k: var(--k-${k.kat})` });
   g.append(svg("path", { klasse: "anschluss", d: `M${-R - 6},-14 A16 16 0 0 0 ${-R - 6},14` }));
   g.append(svg("path", { klasse: "anschluss", d: `M${R + 6},-14 A16 16 0 0 1 ${R + 6},14` }));
@@ -302,7 +325,7 @@ function knotenZeichnen(k) {
   g.append(svg("text", { klasse: "name", y: R + 16, text: k.name }));
   const unter = knotenUnter(k.id);
   if (unter) g.append(svg("text", { klasse: "unter", y: R + 30, text: unter }));
-  const marke = { ok: "✓", warn: "!", fehler: "×", laeuft: "…", veraltet: "·" }[z];
+  const marke = MARKE[z];
   if (marke) {
     g.append(svg("circle", { klasse: "marke-kreis", cx: R * 0.72, cy: -R * 0.72, r: 8 }));
     g.append(svg("text", { klasse: "marke-text", x: R * 0.72, y: -R * 0.72, text: marke }));
@@ -343,24 +366,28 @@ function ziehbar(g, k) {
 // ---- Werkzeugkasten -------------------------------------------------------------------------------------------------
 function kastenZeichnen() {
   const nav = $("kasten");
+  const imFokus = nav.contains(document.activeElement) ? document.activeElement.dataset.id : null;
   nav.textContent = "";
   const f = ($("filter").value || "").toLowerCase();
+  const passt = (k) => !f || k.name.toLowerCase().includes(f) || k.zweck.toLowerCase().includes(f);
+  const eintrag = (k) => {
+    const an = sichtbar(k), z = knotenZustand(k.id), unter = nachKennung(k.id).kat ? knotenUnter(k.id) : "";
+    return el("button", { klasse: `werkzeug ${an ? "" : "aus"}`, type: "button", "data-id": k.id, title: `${k.name}: ${k.zweck}` + (unter ? `\n${unter}` : ""),
+      "aria-current": zustand.offen === k.id ? "true" : "false", onclick: () => werkzeugKlick(k) },
+      el("span", { klasse: "rund" }, symbol(k.icon)), el("span", { klasse: "werkzeug-name", text: k.name }),
+      k.lerner ? el("span", { klasse: "aus-marke", title: an ? "im Workflow" : "nicht im Workflow (Klick nimmt ihn auf)",
+        "aria-label": an ? "im Workflow" : "nicht im Workflow", text: an ? "●" : "○" })
+        : MARKE[z] ? el("span", { klasse: `stand ${z}`, title: MARKE_TEXT[z], "aria-label": MARKE_TEXT[z], text: MARKE[z] }) : null);
+  };
+  const oben = ANSICHTEN.filter(passt);
+  if (oben.length) nav.append(el("div", { klasse: "kategorie ansichten", stil: "--k: var(--gruen)" }, oben.map(eintrag)));
   for (const kat of KATEGORIEN) {
-    const knoten = KNOTEN.filter((k) => k.kat === kat.id && (!f || k.name.toLowerCase().includes(f) || k.zweck.toLowerCase().includes(f)));
+    const knoten = KNOTEN.filter((k) => k.kat === kat.id && passt(k));
     if (!knoten.length) continue;
-    const box = el("div", { klasse: "kategorie", stil: `--k: var(--k-${kat.id})` },
-      el("div", { klasse: "kategorie-kopf" }, el("i"), kat.name));
-    for (const k of knoten) {
-      const an = sichtbar(k);
-      const b = el("button", { klasse: `werkzeug ${an ? "" : "aus"}`, type: "button", title: k.zweck,
-        "aria-current": zustand.offen === k.id ? "true" : "false", onclick: () => werkzeugKlick(k) },
-        el("span", { klasse: "rund" }, symbol(k.icon)), el("span", { text: k.name }),
-        k.lerner ? el("span", { klasse: "aus-marke", title: an ? "im Workflow" : "nicht im Workflow (Klick nimmt ihn auf)",
-          "aria-label": an ? "im Workflow" : "nicht im Workflow", text: an ? "●" : "○" }) : null);
-      box.append(b);
-    }
-    nav.append(box);
+    nav.append(el("div", { klasse: "kategorie", stil: `--k: var(--k-${kat.id})` },
+      el("div", { klasse: "kategorie-kopf" }, el("i"), kat.name), knoten.map(eintrag)));
   }
+  if (imFokus) { const b = nav.querySelector(`[data-id="${imFokus}"]`); if (b) b.focus({ preventScroll: true }); }
 }
 function werkzeugKlick(k) {
   if (k.lerner && !sichtbar(k)) {
@@ -377,9 +404,10 @@ function laufLeiste() {
   l.append(el("button", { klasse: "paket-chip", type: "button", title: "Ground-Paket öffnen", onclick: () => oeffnen("paket") },
     p ? el("span", { text: `◇ ${p.projekt || p.name}` }) : el("span", { klasse: "leise", text: "kein Paket" }),
     p && p.kette ? el("span", { klasse: "kette", text: p.kette.join(" ← ") }) : null));
-  const laeuft = zustand.lauf && ["laeuft", "wartet"].includes(zustand.lauf.zustand);
+  const laeuft = rechnet();
   l.append(el("button", { klasse: `knopf ${zustand.veraltet && !laeuft ? "veraltet" : ""}`, type: "button", disabled: !zustand.paket || laeuft || !zustand.ansicht,
-    title: "Den Workflow mit diesen Einstellungen rechnen (leave-one-borehole-out, Vorhersage je Ring, Paket)", onclick: ausfuehren },
+    title: "Den Workflow mit diesen Einstellungen rechnen (leave-one-borehole-out, Vorhersage je Ring, Paket)",
+    onclick: () => { if (VOR_DEM_LAUF.has(zustand.offen)) oeffnen("ueberblick"); ausfuehren(); } },
     laeuft ? el("span", { klasse: "kreisel" }) : "▶", laeuft ? " rechnet …" : " Ausführen"));
   const auto = el("input", { type: "checkbox", onchange: (e) => { zustand.auto = e.target.checked; speichernLokal("auto", zustand.auto); if (zustand.auto && zustand.veraltet) ausfuehren(); } });
   auto.checked = zustand.auto;
@@ -410,17 +438,25 @@ async function beispielLaden({ rechnen = true } = {}) {
   if (rechnen && !zustand.ergebnis) await ausfuehren();
   else status("Beispielvortrieb geladen");
 }
-function oeffnen(id) {
+/* Wer von einer Eingabe aus rechnet, sieht danach den Überblick; ein offenes Ergebnis bleibt offen und wird neu. */
+const VOR_DEM_LAUF = new Set(["paket", "datenlage", "merkmale", "lda", "lr", "rf"]);
+function ansichtMerken(id, verlauf = "neu") {                       // die Ansicht steht als #kennung in der Adresse: „Zurück“ geht
   zustand.offen = id;
+  if (KNOTEN.some((k) => k.id === id)) zustand.zuletzt = id;
   speichernLokal("offen", id);
-  leinwandZeichnen();
+  if (verlauf && location.hash !== `#${id}`) history[verlauf === "neu" ? "pushState" : "replaceState"](null, "", `${location.pathname}${location.search}#${id}`);
+}
+function oeffnen(id, verlauf = "neu") {
+  ansichtMerken(id, verlauf);
+  const imKasten = $("kasten").contains(document.activeElement);
   kastenZeichnen();
   fensterZeigen();
+  scrollTo(0, 0);
+  if (!imKasten) (id === "workflow" ? $("leinwand-bereich") : $("fenster")).focus({ preventScroll: true });
 }
 function allesZeichnen() {
   familie();
   laufLeiste();
-  leinwandZeichnen();
   kastenZeichnen();
   fensterZeigen();
 }
@@ -430,7 +466,7 @@ async function paketeLaden() { zustand.pakete = await api("/api/pakete"); }
 async function paketWaehlen(id, { datenlageZeigen = false } = {}) {
   zustand.paket = id;
   speichernLokal("paket", id);
-  if (id && datenlageZeigen) { zustand.offen = "datenlage"; speichernLokal("offen", "datenlage"); }   // erster Schritt (ML25)
+  if (id && datenlageZeigen) ansichtMerken("datenlage", "gleich");   // erster Schritt (ML25)
   zustand.ansicht = null; zustand.ansichtFehler = null; zustand.ergebnis = null; zustand.lauf = null; zustand.veraltet = true;
   allesZeichnen();
   if (!id) return;
@@ -490,11 +526,15 @@ async function ausfuehren() {
   beobachten(zustand.lauf.id);
 }
 async function beobachten(id) {
+  const schritt = zustand.lauf && zustand.lauf.schritt;
   const z = await api(`/api/lauf/${id}`).catch((err) => ({ zustand: { zustand: "fehler", fehler: err.message } }));
   zustand.lauf = z.zustand;
   if (["laeuft", "wartet"].includes(z.zustand.zustand)) {
     status(`${SCHRITT_TEXT[z.zustand.schritt] || "wartet"} …`, true);
-    laufLeiste(); leinwandZeichnen();
+    if (z.zustand.schritt !== schritt) {                            // nur beim Wechsel des Schritts, sonst verliert die Seite Fokus und Tooltip
+      laufLeiste(); kastenZeichnen();
+      if (["ueberblick", "workflow"].includes(zustand.offen)) fensterZeigen();
+    }
     setTimeout(() => beobachten(id), 700);
     return;
   }
@@ -559,11 +599,13 @@ async function uebernehmen(url) {
 async function start() {
   zustand.positionen = ladenLokal("positionen.v4", {});
   zustand.auto = ladenLokal("auto", false);
-  zustand.offen = ladenLokal("offen", "paket");
-  if (!KNOTEN.some((k) => k.id === zustand.offen)) zustand.offen = "paket";
+  const ausAdresse = () => { const id = location.hash.slice(1); return nachKennung(id) ? id : null; };
+  const erste = ausAdresse() || ladenLokal("offen", "ueberblick");
+  ansichtMerken(nachKennung(erste) ? erste : "ueberblick", "gleich");
+  window.addEventListener("popstate", () => oeffnen(ausAdresse() || "ueberblick", ""));
   zustand.einstellungen = { ...zustand.einstellungen, ...ladenLokal("einstellungen", {}) };
   $("filter").addEventListener("input", kastenZeichnen);
-  $("positionen").addEventListener("click", (e) => { e.preventDefault(); zustand.positionen = {}; speichernLokal("positionen.v4", {}); leinwandZeichnen(); });
+  $("positionen").addEventListener("click", (e) => { e.preventDefault(); zustand.positionen = {}; speichernLokal("positionen.v4", {}); oeffnen("workflow"); });
   try {
     zustand.info = await api("/api/info");
   } catch (err) {
