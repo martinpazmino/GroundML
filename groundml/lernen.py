@@ -163,7 +163,7 @@ def ausfuehren(quelle: Path | str, ziel: Path | str | None = None, *, halbbreite
     lage = dl.pruefen(paket, w, halbbreite=halbbreite)
     if not lage["empfehlung"]["lernen_moeglich"]:
         rq2 = next(a for a in lage["empfehlung"]["ablaeufe"] if a["id"] == "rq2_lobo")
-        raise pk.PaketFehler("mit diesen Daten keine Klassifikation (RQ2): " + "; ".join(rq2["gruende"])
+        raise pk.PaketFehler("mit diesen Daten keine Klassifikation: " + "; ".join(rq2["gruende"])
                              + ". Fehlt: " + "; ".join(rq2["fehlt"]) + ". Datenlage: python -m groundml analyse")
     # Laengsschnitt in den Klassen der Bohrungen (ML33): nur fuer den Vergleich; ringtab behaelt die gezeichneten Einheiten
     zuordnung = zo.pruefen(zuordnung) if zuordnung else {}
@@ -424,7 +424,7 @@ def _band(ringtab: pd.DataFrame, fenster: pd.DataFrame, ref: tb.Referenz, paket:
                    "ringe_mit_band": int(np.sum(np.isfinite(norm["innen"]))),
                    "anteil_ausserhalb": (float(np.nansum(norm["innen"] == 0) / np.sum(np.isfinite(norm["innen"])))
                                          if np.isfinite(norm["innen"]).any() else None),
-                   "vorbehalt": "Bediener stellen die Sollwerte nach dem Boden ein (F09): das normalisierte Band "
+                   "vorbehalt": "Bediener stellen die Sollwerte nach dem Boden ein: das normalisierte Band "
                                 "steht neben dem rohen, nie statt seiner"}}
     return ausgabe, spalten
 

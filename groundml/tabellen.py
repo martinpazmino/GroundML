@@ -72,8 +72,8 @@ def rollen(df: pd.DataFrame, thema: str, w: Woerterbuch | None = None, *, klasse
                 g, _, _ = w.spalte(c)
                 grund = ("nicht im Wörterbuch" if g is None else
                          f"Größe {g.id} gehört nicht zum Thema {thema}" if thema not in g.themen else
-                         f"Sollwert {g.id} (Vorgabe des Fahrers, nicht der Boden): nur Kovariate im normierten Band "
-                         "(H06), nie Merkmal" if g.soll_ist == "soll" else
+                         f"Sollwert {g.id} (Vorgabe des Fahrers, nicht der Boden): nur Kovariate im normierten Band, "
+                         "nie Merkmal" if g.soll_ist == "soll" else
                          f"Rolle {g.rolle} (nur antwort oder sollwert sind Merkmale"
                          + ("; ein Schlüssel lässt das Modell die Lage statt des Bodens lernen" if g.rolle == "schluessel"
                             else "") + ")")
@@ -121,7 +121,7 @@ def spalten_rollen(df: pd.DataFrame, thema: str, w: Woerterbuch | None = None, *
         elif g.rolle not in MERKMAL_ROLLEN:
             grund = f"Rolle {g.rolle}"
         elif g.soll_ist == "soll":
-            grund = "Sollwert (Vorgabe des Fahrers): Kovariate im normierten Band, nie Merkmal (H06)"
+            grund = "Sollwert (Vorgabe des Fahrers): Kovariate im normierten Band, nie Merkmal"
         elif not zahl:
             grund = "keine Zahl"
         else:

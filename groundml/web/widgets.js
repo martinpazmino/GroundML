@@ -2,6 +2,15 @@
 /* Fenster der Widgets: Steuerung links (was man wählt), Hauptbereich rechts (was herauskommt), unten der Ein- und
    Ausgang wie in der Statuszeile eines Orange-Widgets. Jede Zahl eines Diagramms steht auch in einer Tabelle. */
 
+/* Karten zu jedem Widget (ML34). Ein Widget ohne Karte steht in OHNE_KARTE: tests/test_karten.py verlangt eines von beiden. */
+const KARTEN_ZU = {
+  paket: ["bohrungsfenster", "ortsbrust"], datenlage: ["bohrungsfenster"], merkmale: ["tpi", "fpi", "se_rot", "penetration", "stuetzdruck"],
+  bewertung: ["lobo", "huerden", "balanced_accuracy"], konfusion: ["balanced_accuracy", "ortsbrust"], h09: ["lobo"],
+  vorhersage: ["konforme_menge", "anwendbarkeit"], ringe: ["konforme_menge", "anwendbarkeit"], abstand: ["ortsbrust"],
+  band: ["erwartungsband"], abweichung: ["abweichungspruefung", "erwartungsband"],
+};
+const OHNE_KARTE = ["tabelle", "kennwerte", "lda", "lr", "rf", "zusammensetzung", "robustheit", "twin"];
+
 function fensterZeigen() {
   const f = $("fenster"), flaeche = zustand.offen === "workflow", hoehe = scrollY;
   $("leinwand-bereich").hidden = !flaeche;
@@ -34,6 +43,8 @@ function widgetZeigen(f) {
     return;
   }
   w(steuerung, haupt, fuss);
+  const karten = (KARTEN_ZU[k.id] || []).map((id) => karteKnopf(karteFinden(id), true)).filter(Boolean);
+  if (karten.length) steuerung.append(gruppe("Erklärungen", el("div", { klasse: "karte-liste" }, karten)));
   steuerung.append(nachbarn(k));
 }
 /* Woher das Widget seine Daten hat und wohin sie gehen: die Verbindungen des Canvas als Verweise */
@@ -60,7 +71,7 @@ function tabelle(kopf, zeilen, { zahlen = [] } = {}) {
     el("tbody", {}, zeilen.map((z) => el("tr", { klasse: z.klasse || "" }, (z.zellen || z).map((c, i) =>
       el("td", { klasse: zahlen.includes(i) ? "z" : String(c).length > 70 ? "lang" : "" }, c instanceof Node ? c : String(c ?? "–"))))))));
 }
-function groesseZelle(spalte) { return el("span", {}, groesseName(spalte), " ", el("code", { klasse: "leise", text: spalte })); }
+function groesseZelle(spalte) { return el("span", {}, groesseName(spalte), " ", el("code", { klasse: "leise", text: spalte }), karteKnopf(karteZuSpalte(spalte))); }
 function kachel(wert, titel, unter) {
   return el("div", { klasse: "kachel" }, el("div", { klasse: "wert", text: wert }), el("div", { klasse: "titel", text: titel }),
     unter ? el("div", { klasse: "unter", text: unter }) : null);
@@ -216,10 +227,11 @@ const WIDGETS = {
     for (const h of e.hinweise) haupt.append(el("p", { klasse: "hinweis", text: satz(h) }));
     haupt.append(el("ul", { klasse: "ablaeufe" }, ...e.ablaeufe.map((x) => el("li", {},
       el("div", { klasse: "ablauf-kopf" }, el("span", { klasse: `chip ${marke[x.status][0]}`, text: marke[x.status][1] }),
-        el("strong", { text: x.name }), el("span", { klasse: "leise klein", text: x.frage })),
+        el("strong", { text: x.name })),
       el("div", { klasse: "klein", text: satz(x.gruende.join("; ")) }),
-      x.fehlt.length ? el("div", { klasse: "klein", text: `Fehlt: ${satz(x.fehlt.join("; "))}` }) : null,
-      el("div", { klasse: "leise klein", text: `${x.vorgehensplan} · ${x.schritt}` })))));
+      x.fehlt.length ? el("div", { klasse: "klein", text: `Fehlt: ${satz(x.fehlt.join("; "))}` }) : null))),
+      el("details", { klasse: "leise klein bezug" }, el("summary", { text: "Bezug zum Vorgehensplan der Arbeit" }),
+        el("ul", {}, e.ablaeufe.map((x) => el("li", { text: `${x.name}: ${x.frage} · ${x.vorgehensplan} · ${x.schritt}` })))));
     haupt.append(e.lernen_moeglich
       ? el("div", { klasse: "leiste", stil: "display:flex;gap:8px;flex-wrap:wrap" },
         el("button", { klasse: "knopf", type: "button", text: "Weiter: Merkmale", onclick: () => oeffnen("merkmale") }),
@@ -271,7 +283,7 @@ const WIDGETS = {
     ["Vorverarbeitung", "Imputation und Normalisierung je Fold, nur auf den Lerndaten"], ["Iterationen", "höchstens 1000"]]); },
   lda(steuerung, haupt, fuss) { lernerFenster("lda", steuerung, haupt, fuss, [["Löser", "lsqr mit Schrumpfung der Kovarianz (Ledoit-Wolf)"],
     ["Annahme", "eine gemeinsame Kovarianz für alle Klassen: wenige Parameter, stabil bei wenigen Fenstern"],
-    ["Vorverarbeitung", "Imputation je Fold, nur auf den Lerndaten"], ["Rolle", "das einfachste Modell (D7.2 M1); die Ein-Standardfehler-Regel zieht es vor"]]); },
+    ["Vorverarbeitung", "Imputation je Fold, nur auf den Lerndaten"], ["Rolle", "das einfachste Modell; die Ein-Standardfehler-Regel zieht es vor"]]); },
   rf(steuerung, haupt, fuss) { lernerFenster("rf", steuerung, haupt, fuss, [["Bäume", "500"], ["Klassengewichte", "ausgeglichen"],
     ["Zufall", "Startwert 0 (wiederholbar)"], ["Übrige", "Voreinstellungen (Probst et al. 2019)"]]); },
 
@@ -342,7 +354,7 @@ const WIDGETS = {
 
   // ------------------------------------------------------------------ Zufall gegen Bohrung (H09)
   h09(steuerung, haupt, fuss) {
-    steuerung.append(gruppe("Hypothese H09", el("p", { klasse: "klein", stil: "margin:0", text: "Nachbarringe ähneln sich. Teilt man Ringe zufällig, landen Nachbarn in Lernen und Test, und das Ergebnis sieht besser aus, als es an einer neuen Stelle ist." })));
+    steuerung.append(gruppe("Worum es geht", el("p", { klasse: "klein", stil: "margin:0", text: "Nachbarringe ähneln sich. Teilt man Ringe zufällig, landen Nachbarn in Lernen und Test, und das Ergebnis sieht besser aus, als es an einer neuen Stelle ist." })));
     ergebnisOder(haupt, (erg, b) => {
       const h = b.zufall_gegen_bohrung;
       if (!h) { haupt.append(leer("Nicht gerechnet: zu wenige Bohrungen mit Ringen in den Fenstern (mindestens drei).")); return; }
@@ -393,7 +405,7 @@ const WIDGETS = {
 
   // ------------------------------------------------------------------ Übereinstimmung nach Abstand (H12)
   abstand(steuerung, haupt, fuss) {
-    steuerung.append(gruppe("Hypothese H12", el("p", { klasse: "klein", stil: "margin:0", text: "Nahe einer Bohrung ist der Längsschnitt Beobachtung, weiter weg Interpolation. Folgt die Vorhersage ihm dort seltener, zeigt sie, wo die Prognose unsicher ist." })));
+    steuerung.append(gruppe("Worum es geht", el("p", { klasse: "klein", stil: "margin:0", text: "Nahe einer Bohrung ist der Längsschnitt Beobachtung, weiter weg Interpolation. Folgt die Vorhersage ihm dort seltener, zeigt sie, wo die Prognose unsicher ist." })));
     ergebnisOder(haupt, (erg, b) => {
       const baender = b.uebereinstimmung_nach_abstand || [];
       if (!baender.length) { haupt.append(leer("Keine Vorhersage: kein Modell schlägt die Hürde.")); return; }
@@ -457,7 +469,7 @@ const WIDGETS = {
   },
   // ------------------------------------------------------------------ Kennzahlen je Klasse (RQ1)
   kennwerte(steuerung, haupt, fuss) {
-    steuerung.append(gruppe("Effektstärke", el("p", { klasse: "klein", stil: "margin:0", text: "Cliff's delta je Kennzahl und Klassenpaar auf den Fenstern (das Fenster ist die Einheit), mit 95-%-Bootstrap über die Fenster jeder Klasse. Keine p-Werte (D6.4)." })),
+    steuerung.append(gruppe("Effektstärke", el("p", { klasse: "klein", stil: "margin:0", text: "Cliff's delta je Kennzahl und Klassenpaar auf den Fenstern (das Fenster ist die Einheit), mit 95-%-Bootstrap über die Fenster jeder Klasse. Keine p-Werte." })),
       gruppe("Wechselpunkte", el("p", { klasse: "klein", stil: "margin:0", text: "PELT auf der Antwort entlang der Ringe, kleinster Abschnitt 5 Ringe, Strafe f·σ²·ln n mit f = 25 (auf P00 gewählt), Empfindlichkeit 12 und 40. Ein Wechselpunkt ist ein Wechsel im Mittel, keine Ursache." })));
     ergebnisOder(haupt, (erg, b) => {
       const e = b.kennwerte && b.kennwerte.effektstaerken;
@@ -476,7 +488,7 @@ const WIDGETS = {
         art: p.lo > 0 || p.hi < 0 ? "" : "baseline", titel: "Cliff's delta", notiz: `n = ${p.n_a} und ${p.n_b} Fenster` })),
         { min: -1, max: 1, referenz: 0, referenzText: "0 = keine Trennung", besser: "δ > 0: die erste Klasse hat größere Werte. Hohl: das Intervall schließt 0 ein (bei wenigen Fenstern je Klasse häufig)." }));
       const w = b.kennwerte.wechselpunkte;
-      haupt.append(el("h3", { text: "Wo ändert sich die Antwort? Wechselpunkte und die Grenzen des Längsschnitts (H04)" }));
+      haupt.append(el("h3", { text: "Wo ändert sich die Antwort? Wechselpunkte und die Grenzen des Längsschnitts" }));
       if (!w) { haupt.append(leer("Keine Wechselpunkte: zu wenige Ringe oder keine Einheit des Längsschnitts.")); return; }
       const std = w.laeufe[String(w.strafe_faktor)] || w.laeufe[Object.keys(w.laeufe)[1]];
       haupt.append(el("div", { klasse: "kacheln" }, kachel(String(std.wechselpunkte.length), "Wechselpunkte", `f = ${w.strafe_faktor}, ${groesseName(w.groesse)}`),
@@ -498,7 +510,7 @@ const WIDGETS = {
   robustheit(steuerung, haupt, fuss) {
     steuerung.append(gruppe("NNDM", el("p", { klasse: "klein", stil: "margin:0", text: "Nimmt aus dem Lernteil die nächsten Fenster, bis die Kreuzvalidierung über dieselben Abstände vorhersagt wie die Ringe (Milà et al. 2022)." })),
       gruppe("Verschachtelt", el("p", { klasse: "klein", stil: "margin:0", text: "LR: außen leave-one-borehole-out, innen leave-one-borehole-out zum Wählen von C aus {0,01; 0,1; 1; 10}. Gewählt wird danach nicht: es prüft, ob die feste Einstellung etwas verschenkt." })),
-      gruppe("Wichtigkeit", el("p", { klasse: "klein", stil: "margin:0", text: "Verlust an balanced accuracy, wenn eine Kennzahl im zurückgehaltenen Fenster vertauscht wird (30 Wiederholungen). Dieselben Gewichte gehen in den Bereich der Anwendbarkeit (D7.7)." })));
+      gruppe("Wichtigkeit", el("p", { klasse: "klein", stil: "margin:0", text: "Verlust an balanced accuracy, wenn eine Kennzahl im zurückgehaltenen Fenster vertauscht wird (30 Wiederholungen). Dieselben Gewichte gehen in den Bereich der Anwendbarkeit." })));
     ergebnisOder(haupt, (erg, b) => {
       const r = b.robustheit || {};
       const n = r.nndm, v = r.verschachtelt, w = r.wichtigkeit, an = b.anwendbarkeit;
@@ -529,7 +541,7 @@ const WIDGETS = {
   // ------------------------------------------------------------------ Erwartungsband (M5)
   band(steuerung, haupt, fuss) {
     steuerung.append(gruppe("Band", el("p", { klasse: "klein", stil: "margin:0", text: "P10–P90 je Klasse aus den Ringen der gültigen Bohrungsfenster (ohne Anlaufphase). Die Abdeckung wird an jeder Bohrung mit dem Band der anderen gemessen; das konforme Quantil weitet das Band, bis 80 % gelten." })),
-      gruppe("Normalisiert (F09)", el("p", { klasse: "klein", stil: "margin:0", text: "Dieselbe Antwort nach Abzug der Sollwerte. Steht neben dem rohen Band, nie statt seiner: Bediener stellen den Stützdruck nach dem Boden ein." })));
+      gruppe("Normalisiert", el("p", { klasse: "klein", stil: "margin:0", text: "Dieselbe Antwort nach Abzug der Sollwerte. Steht neben dem rohen Band, nie statt seiner: Bediener stellen den Stützdruck nach dem Boden ein." })));
     ergebnisOder(haupt, (erg, b) => {
       const bd = b.band;
       if (!bd || !bd.groesse) { haupt.append(leer(bd && bd.hinweis ? satz(bd.hinweis) : "Kein Band.")); return; }
@@ -545,10 +557,10 @@ const WIDGETS = {
         Object.entries(baender).map(([k, v]) => v.band
           ? [klasseChip(k, b.klassen), v.ringe, v.bohrungen, zahl(v.p10), zahl(v.median), zahl(v.p90), zahl(v.lo), zahl(v.hi), prozent(v.abdeckung_nominal), prozent(v.abdeckung_konform)]
           : [klasseChip(k, b.klassen), v.ringe, v.bohrungen, satz(v.grund), "", "", "", "", "", ""]), { zahlen: [1, 2, 3, 4, 5, 6, 7, 8, 9] }));
-      haupt.append(el("p", { klasse: "leise klein", text: "Abdeckung: Anteil der Ringe einer Bohrung im Band aus den anderen Bohrungen. Das nominale P10–P90 deckt an einer neuen Stelle meist weniger als 80 % (Vault L01 Teil C); das konforme Band gleicht das aus." }));
+      haupt.append(el("p", { klasse: "leise klein", text: "Abdeckung: Anteil der Ringe einer Bohrung im Band aus den anderen Bohrungen. Das nominale P10–P90 deckt an einer neuen Stelle meist weniger als 80 %; das konforme Band gleicht das aus." }));
       const nz = bd.normalisiert;
       if (nz) {
-        haupt.append(el("h3", { text: "Normalisiert nach den Sollwerten (F09 §9.4)" }));
+        haupt.append(el("h3", { text: "Normalisiert nach den Sollwerten" }));
         haupt.append(el("div", { klasse: "kacheln" }, kachel(prozent(bd.zusammenfassung.anteil_ausserhalb), "außerhalb (roh)", `${bd.zusammenfassung.ausserhalb} von ${bd.zusammenfassung.ringe_mit_band} Ringen`),
           kachel(prozent(nz.anteil_ausserhalb), "außerhalb (normalisiert)", `${nz.ausserhalb} von ${nz.ringe_mit_band} Ringen`),
           ...Object.entries(nz.steigung).map(([s, v]) => kachel(zahl(v, 2), `Steigung ${groesseName(s)}`, `${groesseName(bd.groesse)} je Einheit des Sollwerts`))));
@@ -580,7 +592,7 @@ const WIDGETS = {
       haupt.append(el("h3", { text: "3. Welche Belege liegen daneben? (geplante Regel)" }));
       if (z.urteil) haupt.append(el("p", { klasse: z.urteil.gestuetzt ? "hinweis info" : "hinweis", text: `${z.urteil.text[0].toUpperCase()}${satz(z.urteil.text.slice(1))}.${z.urteil.gestuetzt ? "" : " „Erklärt“ heißt hier nur: Ein Beleg liegt daneben. Dass es keine Ursache gibt, ist damit nicht gesagt: Einzelne echte gehen unter vielen zufälligen Läufen unter."}` }));
       haupt.append(el("div", { klasse: "kacheln" },
-        kachel(prozent(z.h10_anteil_erklaert), "mit Beleg (H10)", `Maschine ${j.maschine}, Betrieb ${j.betrieb} von ${z.ausserhalb} Ringen, mit Anlaufphase`),
+        kachel(prozent(z.h10_anteil_erklaert), "mit Beleg", `Maschine ${j.maschine}, Betrieb ${j.betrieb} von ${z.ausserhalb} Ringen, mit Anlaufphase`),
         kachel(`⚑ ${j.geologie_moeglich}`, "vereinbar mit Geologie", `${bd.laeufe.filter((l) => l.klasse === "geologie_moeglich").length} Läufe ≥ ${z.k} Ringe`),
         kachel(`${j.nicht_pruefbar}`, "nicht prüfbar", z.berichte ? `Berichte decken ${prozent(z.abdeckung_berichte)} der Ringe` : "keine Schichtberichte im Paket")));
       if (!z.berichte) haupt.append(el("p", { klasse: "hinweis", text: "Das Paket hat keine Schichtberichte: Maschine und Betrieb sind nicht prüfbar, nichts wird geologisch gedeutet." }));
@@ -601,7 +613,7 @@ const WIDGETS = {
       haupt.append(el("h4", { text: "Empfindlichkeit von k (Ringe vereinbar mit Geologie)" }));
       haupt.append(tabelle(["k", "Ringe"], Object.entries(z.geologie_moeglich_je_k).map(([k, n]) => [k + (Number(k) === z.k ? " (gewählt)" : ""), n]), { zahlen: [1] }));
       const m = z.markov;
-      if (m && m.p_ausserhalb_bleibt !== null) haupt.append(el("p", { klasse: "leise klein", text: `Beharrung (F14): ein Ring außerhalb folgt mit P = ${zahl(m.p_ausserhalb_bleibt)} auf einen außerhalb; mittlere Lauflänge ${zahl(m.mittlere_lauflaenge, 1)} Ringe.` }));
+      if (m && m.p_ausserhalb_bleibt !== null) haupt.append(el("p", { klasse: "leise klein", text: `Beharrung: ein Ring außerhalb folgt mit P = ${zahl(m.p_ausserhalb_bleibt)} auf einen außerhalb; mittlere Lauflänge ${zahl(m.mittlere_lauflaenge, 1)} Ringe.` }));
       if (z.stufen.length) haupt.append(el("p", { klasse: "leise klein", text: "Stufen in den Sollwerten: " + z.stufen.map((s) => `Ring ${s.ring} ${groesseName(s.sollwert)} ${zahl(s.vorher)} → ${zahl(s.nachher)}`).join("; ") }));
       fuss.append(el("span", { text: `Eingang Band: ${groesseName(bd.groesse)}` }), el("span", { text: `Ausgang Prüfung: ${bd.laeufe.length} Läufe` }));
     });

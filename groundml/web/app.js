@@ -24,39 +24,39 @@ const KNOTEN = [
   { id: "paket", name: "Ground-Paket", kat: "daten", icon: "paket", x: 40, y: 340,
     zweck: "Paket von GroundTunnel lesen: Bohrungsfenster als Referenz, Ringe als unsicherer Teil, Schichtberichte" },
   { id: "datenlage", name: "Datenlage", kat: "daten", icon: "datenlage", x: 180, y: 340,
-    zweck: "Der erste Schritt: welche Daten ankommen und welche Abläufe sie tragen, bevor etwas gelernt wird (ML23)" },
+    zweck: "Der erste Schritt: welche Daten ankommen und welche Abläufe sie tragen, bevor etwas gelernt wird" },
   { id: "tabelle", name: "Datentabelle", kat: "daten", icon: "tabelle", x: 1070, y: 360,
     zweck: "Vorhersage und Prüfung je Ring als Tabelle, sortierbar, als CSV" },
   { id: "merkmale", name: "Merkmale", kat: "auswahl", icon: "merkmale", x: 320, y: 200,
     zweck: "Welche Spalten Merkmal sein dürfen: Rollen aus dem Data Dictionary, Schlüssel und Labels nie" },
   { id: "kennwerte", name: "Kennzahlen je Klasse", kat: "auswahl", icon: "kennwerte", x: 580, y: 320,
-    zweck: "Welche Kennzahl die Klassen trennt (Cliff's delta) und wo sich die Antwort ändert (PELT, H04)" },
+    zweck: "Welche Kennzahl die Klassen trennt (Cliff's delta) und wo sich die Antwort ändert" },
   { id: "lda", name: "LDA", kat: "modell", icon: "lda", x: 170, y: 70, lerner: true,
-    zweck: "Lineare Diskriminanzanalyse mit Schrumpfung, das einfachste Modell (D7.2)" },
+    zweck: "Lineare Diskriminanzanalyse mit Schrumpfung, das einfachste Modell" },
   { id: "lr", name: "Logistische Regression", kat: "modell", icon: "lr", x: 320, y: 70, lerner: true,
     zweck: "L2, ausgeglichene Klassengewichte, Normalisierung je Fold" },
   { id: "rf", name: "Random Forest", kat: "modell", icon: "rf", x: 470, y: 70, lerner: true,
     zweck: "500 Bäume, ausgeglichene Klassengewichte" },
   { id: "zusammensetzung", name: "Zusammensetzung", kat: "modell", icon: "zusammensetzung", x: 580, y: 470,
-    zweck: "Anteile der Einheiten an der Ortsbrust als Regression statt einer Klasse (M6)" },
+    zweck: "Anteile der Einheiten an der Ortsbrust als Regression statt einer Klasse" },
   { id: "bewertung", name: "Ground-Bewertung", kat: "bewertung", icon: "bewertung", x: 580, y: 200,
     zweck: "Leave-one-borehole-out, Baselines als Hürde, Intervalle über Bohrungen, Ein-Standardfehler-Regel" },
   { id: "konfusion", name: "Konfusionsmatrix", kat: "bewertung", icon: "konfusion", x: 820, y: 70,
     zweck: "Beobachtet gegen vorhergesagt, je Fenster einer Bohrung" },
   { id: "h09", name: "Zufall gegen Bohrung", kat: "bewertung", icon: "h09", x: 820, y: 185,
-    zweck: "Wie sehr zufällige Splits der Ringe das Ergebnis schönen (H09)" },
+    zweck: "Wie sehr zufällige Splits der Ringe das Ergebnis schönen" },
   { id: "robustheit", name: "Robustheit", kat: "bewertung", icon: "robustheit", x: 820, y: 300,
-    zweck: "NNDM statt leave-one-borehole-out, verschachtelte Kreuzvalidierung, Permutationswichtigkeit (M4)" },
+    zweck: "NNDM statt leave-one-borehole-out, verschachtelte Kreuzvalidierung, Permutationswichtigkeit" },
   { id: "vorhersage", name: "Ground-Vorhersage", kat: "vorhersage", icon: "vorhersage", x: 820, y: 410,
     zweck: "Je Ring: Klasse, konforme Menge, Bereich der Anwendbarkeit (nach Wichtigkeit gewichtet)" },
   { id: "band", name: "Erwartungsband", kat: "pruefung", icon: "band", x: 350, y: 580,
-    zweck: "P10–P90 einer Antwort je Klasse aus den Ringen der Bohrungsfenster, konform ausgeglichen (M5)" },
+    zweck: "P10–P90 einer Antwort je Klasse aus den Ringen der Bohrungsfenster, konform ausgeglichen" },
   { id: "abweichung", name: "Abweichungsprüfung", kat: "pruefung", icon: "abweichung", x: 640, y: 580,
-    zweck: "Liegt mehr außerhalb, als das Band ohnehin lässt? Treffen Belege mehr als der Zufall? Dann die Zuordnung (H10)" },
+    zweck: "Liegt mehr außerhalb, als das Band ohnehin lässt? Treffen Belege mehr als der Zufall? Dann die Zuordnung" },
   { id: "ringe", name: "Ringe über Station", kat: "vorhersage", icon: "ringe", x: 1070, y: 100,
     zweck: "Vorhersage, Längsschnitt und Bohrungen entlang der Achse" },
   { id: "abstand", name: "Übereinstimmung nach Abstand", kat: "vorhersage", icon: "abstand", x: 1070, y: 230,
-    zweck: "Wie oft die Vorhersage dem Längsschnitt folgt, nach Abstand zur nächsten Bohrung (H12)" },
+    zweck: "Wie oft die Vorhersage dem Längsschnitt folgt, nach Abstand zur nächsten Bohrung" },
   { id: "twin", name: "GroundTwin-Paket", kat: "ausgabe", icon: "twin", x: 1070, y: 500,
     zweck: "Paket von GroundML (Vorhersage, Prüfung, Bewertung, ganze Kette) für GroundTwin" },
 ];
@@ -76,8 +76,8 @@ const SCHRITT_KNOTEN = { paket: ["paket"], datenlage: ["datenlage"], referenz: [
 const SCHRITT_TEXT = { paket: "Paket lesen", datenlage: "Datenlage und empfohlene Abläufe", referenz: "Referenz und Merkmale", kennwerte: "Kennzahlen je Klasse",
   bewertung: "Bewertung (leave-one-borehole-out)", robustheit: "Robustheit (NNDM, verschachtelt, Wichtigkeit)",
   vorhersage: "Vorhersage je Ring", band: "Erwartungsband und Abweichungsprüfung",
-  stillstaende: "Stillstände nahe den Übergängen (Z5)", zusammensetzung: "Zusammensetzung",
-  h09: "Zufall gegen Bohrung (H09)", ausgabe: "Paket schreiben" };
+  stillstaende: "Stillstände nahe den Übergängen", zusammensetzung: "Zusammensetzung",
+  h09: "Zufall gegen Bohrung", ausgabe: "Paket schreiben" };
 const SYMBOLE = {
   ueberblick: "M4 4h7v7H4z M13 4h7v4h-7z M13 10h7v10h-7z M4 13h7v7H4z",
   workflow: "M5 9a3 3 0 1 0 0.1 0 M19 4a2.5 2.5 0 1 0 0.1 0 M19 15a2.5 2.5 0 1 0 0.1 0 M8 11l8-4 M8 13l8 4",
@@ -608,7 +608,7 @@ async function start() {
   $("filter").addEventListener("input", kastenZeichnen);
   $("positionen").addEventListener("click", (e) => { e.preventDefault(); zustand.positionen = {}; speichernLokal("positionen.v4", {}); oeffnen("workflow"); });
   try {
-    zustand.info = await api("/api/info");
+    [zustand.info] = await Promise.all([api("/api/info"), kartenLaden()]);
   } catch (err) {
     status(`Server nicht erreichbar: ${err.message}`);
     return;

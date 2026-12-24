@@ -172,7 +172,7 @@ def empfehlen(lage: dict, halbbreite: float = tb.HALBBREITE) -> dict:
             hinweise.append(f"mit ±{halbbreite:g} m geht keine Klassifikation; mit ±{vorschlag:g} m schon "
                             f"({besser['gueltig']} gültige Fenster)" + (
                                 "" if vorschlag == tb.HALBBREITE else
-                                f" – Abweichung von D4.1 (±{tb.HALBBREITE:g} m), im Bericht nennen"))
+                                f" – Abweichung vom Hauptfenster (±{tb.HALBBREITE:g} m), im Bericht nennen"))
     r, m, b = lage["ringe"], lage["merkmale"], lage["belege"]
     klassen = f["klassen"]
     ablaeufe = []
@@ -206,7 +206,7 @@ def empfehlen(lage: dict, halbbreite: float = tb.HALBBREITE) -> dict:
         fehlt = ["Ringtabelle mit Boden je Ring (Längsschnitt) und ≥ 20 Ringen mit Maschinendaten"]
     elif not r.get("abstand_grenze"):
         st, gr, fehlt = EINGESCHRAENKT, ["ohne Abstand zur Schichtgrenze: Wechselpunkte nicht mit den "
-                                         "prognostizierten Grenzen vergleichbar (H04)"], ["abstand_grenze in der Ringtabelle"]
+                                         "prognostizierten Grenzen vergleichbar"], ["abstand_grenze in der Ringtabelle"]
     else:
         st, gr, fehlt = MOEGLICH, [f"{r['mit_maschinendaten']} Ringe, {zonen} Einheiten"], []
     ablaeufe.append(_ablauf("rq1_zonen", "Beschreibung je Zone und Wechselpunkte entlang der Trasse",
@@ -225,7 +225,7 @@ def empfehlen(lage: dict, halbbreite: float = tb.HALBBREITE) -> dict:
         if nur_eine:
             gr.append(f"an nur einer Bohrung: {', '.join(nur_eine)} – im leave-one-borehole-out nie richtig vorhersagbar")
         if f["gueltig"] < GUT_FENSTER:
-            gr.append(f"unter {GUT_FENSTER} Fenstern: nur einfache Modelle (M1, M2) deuten")
+            gr.append(f"unter {GUT_FENSTER} Fenstern: nur einfache Modelle (LDA, logistische Regression) deuten")
         st = EINGESCHRAENKT if (nur_eine or f["gueltig"] < GUT_FENSTER) else MOEGLICH
     if not m["standard"] and m["zulaessig"]:
         gr.append("keine der normierten Kennzahlen (TPI, FPI, SE, Penetration) im Paket")
@@ -236,10 +236,10 @@ def empfehlen(lage: dict, halbbreite: float = tb.HALBBREITE) -> dict:
 
     # Unsicherer Teil: Vorhersage je Ring und Uebereinstimmung nach Abstand (Phase 8, Schritte 1–2)
     if rq2 == NICHT:
-        st, gr, fehlt = NICHT, ["braucht ein Modell aus RQ2"], ["siehe RQ2"]
+        st, gr, fehlt = NICHT, ["braucht ein Modell aus der Klassifikation"], ["siehe Klassifikation"]
     elif not r.get("abstand_bohrung") or not r.get("boden_je_ring"):
         st, gr = EINGESCHRAENKT, ["Vorhersage je Ring geht; ohne Abstand zur Bohrung oder Boden je Ring keine "
-                                  "Kurve der Übereinstimmung (H12)"]
+                                  "Kurve der Übereinstimmung"]
         fehlt = ["abstand_bohrung und ortsbrust_einheit in der Ringtabelle"]
     else:
         st, gr, fehlt = rq2, [f"{r['anzahl'] - r.get('in_fenstern', 0)} Ringe außerhalb der Fenster"], []
@@ -251,7 +251,7 @@ def empfehlen(lage: dict, halbbreite: float = tb.HALBBREITE) -> dict:
     band_klassen = [k for k, v in klassen.items() if v["bohrungen"] >= bd.MIN_BOHRUNGEN]
     belege = b["schichtberichte"] > 0 or b["ereignisse"] > 0
     if rq2 == NICHT:
-        st, gr, fehlt = NICHT, ["GroundML rechnet das Band nur in einem Lauf mit Klassifikation (RQ2)"], ["siehe RQ2"]
+        st, gr, fehlt = NICHT, ["GroundML rechnet das Band nur in einem Lauf mit Klassifikation"], ["siehe Klassifikation"]
     elif not band_klassen:
         st, gr = NICHT, [f"keine Klasse an ≥ {bd.MIN_BOHRUNGEN} Bohrungen: kein Band"]
         fehlt = ["Bohrungsfenster derselben Klasse an mindestens zwei Bohrungen"]
@@ -282,15 +282,15 @@ def empfehlen(lage: dict, halbbreite: float = tb.HALBBREITE) -> dict:
     if len(m["ortsbrust_anteile"]) >= 2 and rq2 != NICHT:
         st, gr, fehlt = MOEGLICH, [f"{len(m['ortsbrust_anteile'])} Schichten mit Anteil an der Ortsbrust"], []
     else:
-        st, gr = NICHT, ["braucht Anteile je Schicht in den Fenstern und ein Modell aus RQ2"]
-        fehlt = ["ortsbrust_anteil[...] im Bohrungsfenster"] if len(m["ortsbrust_anteile"]) < 2 else ["siehe RQ2"]
+        st, gr = NICHT, ["braucht Anteile je Schicht in den Fenstern und ein Modell aus der Klassifikation"]
+        fehlt = ["ortsbrust_anteil[...] im Bohrungsfenster"] if len(m["ortsbrust_anteile"]) < 2 else ["siehe Klassifikation"]
     ablaeufe.append(_ablauf("zusammensetzung", "Anteile der Schichten an der Ortsbrust (gemischte Ortsbrust)",
                             "RQ2", "Phase 7 · D7.1 B", "lernen: zusammensetzung", st, gr, fehlt))
 
     # Z5: Stillstaende an Uebergaengen (Phase 9) – gerechnet in lernen: stillstaende (ML24)
     if not b["stillstand_spalten"]:
         st, gr = NICHT, ["keine Stillstände je Ring in der Ringtabelle"]
-        fehlt = ["Advance Reports der Maschine (GT42), Schichtberichte oder klassifizierte Ereignisse in GroundTunnel"]
+        fehlt = ["Advance Reports der Maschine, Schichtberichte oder klassifizierte Ereignisse in GroundTunnel"]
     else:
         n = b["ringe_mit_stillstand"]
         gr = [f"{n} Ringe mit Stillstand"]
@@ -312,7 +312,7 @@ def empfehlen(lage: dict, halbbreite: float = tb.HALBBREITE) -> dict:
         if andere and not any(a["pruefbar"] for a in andere):
             gr.append("Tätigkeiten und Stillstand der Maschine: nicht prüfbar (keine Berichtsdeckung nahe Grenzen)")
         gr.append("Permutationstest möglich" if n >= MIN_EREIGNISSE_TEST else
-                  f"unter {MIN_EREIGNISSE_TEST} Ringen mit Stillstand: Fälle beschreiben (D9.2 C)")
+                  f"unter {MIN_EREIGNISSE_TEST} Ringen mit Stillstand: Fälle beschreiben")
         st = MOEGLICH if n >= MIN_EREIGNISSE_TEST else EINGESCHRAENKT
         if arten and not any(a["pruefbar"] for a in arten.values()):
             st = NICHT                                   # ML28: nichts nahe einer Grenze berichtet

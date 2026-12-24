@@ -16,6 +16,7 @@ from groundml import paket as pk
 from groundml.arbeitsplatz import BEISPIEL, BEISPIEL_ORDNER, Arbeitsplatz
 from groundml.lernen import ausfuehren
 from groundml.server import app_bauen
+from tests.test_karten import kennungen_im_bericht
 
 # Ereignisse des Beispielvortriebs (GroundTunnel groundtunnel/beispiel.py): Verschleiss vor dem Werkzeugwechsel an
 # Ring 337, Druckstufe des Bedieners ab Ring 580, Sandlinse um die Ringe 790–815, Anlaufphase 60 Ringe
@@ -49,6 +50,11 @@ def test_paket_gueltig_mit_kette_und_schichtberichten():
     assert {"ringtabelle", "bohrungsfenster", "schichtberichte"} <= {f.get("thema") for f in p.manifest["files"]}
     herkunft = p.herkunft("ground-model")
     assert [k for k, v in herkunft["bohrungen"].items() if not v["geprueft"]] == ["BK 7"]
+
+
+def test_bericht_ohne_interne_kennungen(bericht):
+    """Die Seite zeigt Hinweise, Gruende und Belege des Berichts: dort steht keine Kennung einer Entscheidung (ML34)."""
+    assert kennungen_im_bericht(bericht[0]) == []
 
 
 def test_lauf_bringt_jede_ursache_an_ihren_platz(bericht):

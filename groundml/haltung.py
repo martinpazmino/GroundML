@@ -76,7 +76,8 @@ def auswerten(ringtab: pd.DataFrame, *, fenster: int = FENSTER,
     da = [g for g in GROESSEN if g in ringtab.columns and pd.to_numeric(ringtab[g], errors="coerce").notna().any()]
     if not da:
         return {"profil": PROFIL, "moeglich": False,
-                "grund": "das Paket hat keine Haltung des Stützdrucks (GroundTunnel ab GT47 mit stuetzdruck.json)"}
+                "grund": "das Paket hat keine Haltung des Stützdrucks: in GroundTunnel fehlen die Angaben zum Stützdruck, oder "
+                         "es ist eine ältere Version"}
     if EINHEIT not in ringtab.columns:
         return {"profil": PROFIL, "moeglich": False, "grund": f"ohne {EINHEIT} je Ring keine Übergänge"}
     r = _reihenfolge(ringtab)

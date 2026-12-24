@@ -5,6 +5,9 @@
 - **Example refreshed and pinned** ([docs/07](docs/07_example_drive.md)): the package comes from the present GroundTunnel
   (GT47b–GT50; the interpolation baseline 0.50 → 0.56, choice and predictions unchanged); a test compares every run with
   the pinned result. An inherited path with an unknown address scheme is a finding, as in GroundTunnel.
+- **Explanations** (ML34, [docs/06 §2a](docs/06_web_page.md)): cards with meaning, computation, caution and sources (page and
+  state) beside widgets and Kennzahlen, a glossary in the menu; internal identifiers are gone from the page and from the
+  sentences of the report. No result changes.
 - **Deviation check with a counter-check** (ML32, ML33, [docs/02 §6](docs/02_method_from_the_vault.md)):
   - before the attribution, `lernen`, the overview and the widget report the share of rings outside per class against
     the 20 % the band leaves outside by design, and the explained runs against the same evidence shifted along the

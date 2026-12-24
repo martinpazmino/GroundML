@@ -14,9 +14,11 @@ from groundml import bewertung as bw
 from groundml import paket as pk
 from groundml import tabellen as tb
 from groundml import vertrauen as vt
-from groundml import DATEN
+from groundml import DATEN, PAKETORDNER
 from groundml.woerterbuch import QUELLE, Woerterbuch, standard
 from tests.groundtunnel import groundtunnel_ordner
+
+KOPIEN = ((DATEN, QUELLE["dateien"]), (PAKETORDNER / "web", QUELLE["seite"]))
 
 
 # --- Woerterbuch ---------------------------------------------------------------------------------------------------
@@ -45,8 +47,9 @@ def test_woerterbuch_versionen_passen():
 
 def test_kopien_von_groundtunnel_unveraendert():
     """ML10: Woerterbuch und Paketschema sind byte-gleiche Kopien; eine Aenderung hier waere still (docs/04 §3)."""
-    for name, (_, sha) in QUELLE["dateien"].items():
-        assert pk.sha256_datei(DATEN / name) == sha, name
+    for ordner, dateien in KOPIEN:
+        for name, (_, sha) in dateien.items():
+            assert pk.sha256_datei(ordner / name) == sha, name
 
 
 def test_kopien_gleich_wie_in_groundtunnel():
@@ -54,8 +57,9 @@ def test_kopien_gleich_wie_in_groundtunnel():
     gt = groundtunnel_ordner()
     if gt is None:
         pytest.skip("GroundTunnel liegt nicht neben GroundML")
-    for name, (pfad, _) in QUELLE["dateien"].items():
-        assert pk.sha256_datei(gt / pfad) == pk.sha256_datei(DATEN / name), f"{pfad} in GroundTunnel ist neuer: kopieren"
+    for ordner, dateien in KOPIEN:
+        for name, (pfad, _) in dateien.items():
+            assert pk.sha256_datei(gt / pfad) == pk.sha256_datei(ordner / name), f"{pfad} in GroundTunnel ist neuer: kopieren"
 
 
 # --- Paket -----------------------------------------------------------------------------------------------------------

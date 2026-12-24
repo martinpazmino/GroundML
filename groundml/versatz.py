@@ -54,7 +54,7 @@ def _name(grenze: float | None) -> str:
 def moeglich(fenster: pd.DataFrame) -> str | None:
     """None, wenn die Studie geht, sonst der Grund."""
     if SPALTE not in fenster.columns:
-        return (f"das Paket hat keine Spalte {SPALTE} (GroundTunnel ab GT47, Data Dictionary 0.11): ohne sie ist "
+        return (f"das Paket hat keine Spalte {SPALTE} (ältere Version von GroundTunnel, nötig ist Data Dictionary 0.11): ohne sie ist "
                 "unbekannt, ob ein Fenster ausser dem Versatz einen Grund hatte")
     if "versatz" not in fenster.columns:
         return "das Paket hat keinen Versatz der Bohrungen"

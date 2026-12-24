@@ -70,7 +70,7 @@ def test_bericht_m4_bis_m6(ergebnis):
     assert bericht["anwendbarkeit"]["gewichtet"] and bericht["anwendbarkeit"]["gewichte"]
     b = bericht["band"]
     assert b["groesse"] == "se_rot_median" and set(b["zusammenfassung"]["je_klasse"]) == set(b["klassen_text"])
-    assert b["normalisiert"]["sollwerte"] and "F09" in b["normalisiert"]["vorbehalt"]
+    assert b["normalisiert"]["sollwerte"] and "nach dem Boden" in b["normalisiert"]["vorbehalt"]
     assert bericht["kennwerte"]["effektstaerken"]["merkmale"] and bericht["kennwerte"]["wechselpunkte"]["grenzen_laengsschnitt"]
     z = bericht["zusammensetzung"]
     assert {zeile["modell"] for zeile in z["bewertung"]} >= {"Ridge (L2)", "Baseline: Längsschnitt ohne diese Bohrung"}

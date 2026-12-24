@@ -300,14 +300,14 @@ def _beleg(von: int, bis: int, berichte_df, stufen_liste, anlauf: set[int], erkl
         return "maschine", text
     lauf = set(range(von, bis + 1))
     if lauf & anlauf:
-        return "betrieb", "Anlaufphase des Vortriebs (H08)"
+        return "betrieb", "Anlaufphase des Vortriebs"
     for s in stufen_liste:
         if a <= s["ring"] <= b:
             name = s["sollwert"].replace("_median", "").replace("stuetzdruck", "Stützdruck").replace(
                 "schneidraddrehzahl", "Schneidraddrehzahl")
             if not _stufe_zaehlt(von, bis, erklaert_soll):
                 continue                    # der Sollwert erklaert die Ueberschreitung nicht (F09)
-            zusatz = ("; der Sollwert deckt die Überschreitung (F09)" if erklaert_soll
+            zusatz = ("; der Sollwert deckt die Überschreitung" if erklaert_soll
                       else "; ohne Schätzung des Sollwert-Beitrags")
             return "betrieb", f"Stufe im {name} an Ring {s['ring']}: {s['vorher']:.2f} → {s['nachher']:.2f}{zusatz}"
     if berichte_df is not None:
