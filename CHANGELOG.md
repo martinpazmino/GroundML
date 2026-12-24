@@ -2,6 +2,10 @@
 
 ## 0.6.0 – unreleased
 
+- **Page: one view at a time, and an overview** (ML31, [docs/06 §1](docs/06_web_page.md)): the chosen widget stands at the top in
+  full size, the workflow is a view of its own, and *Überblick* answers four questions from the last run with its
+  reservations. Kennzahlen carry their names, numbers a decimal comma; names of near Bohrungen no longer overlap; *back*
+  in the browser works.
 - **How certain is the result** (ML30, [docs/02 §14](docs/02_method_from_the_vault.md)): beside the unchanged choice of
   the model stand the difference to the best hurdle with interval and p, the evaluation without support pressure, the
   hurdle with the really nearest Bohrung, the runs outside the band expected by chance, the pairs of classes with enough

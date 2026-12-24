@@ -31,13 +31,13 @@ function waldDiagramm(container, zeilen) {
     "aria-label": "Balanced accuracy je Modell und Baseline mit 95-%-Intervall über Bohrungen" });
   for (const t of [0, 0.25, 0.5, 0.75, 1]) {
     s.append(svg("line", { klasse: "gitter", x1: x(t), x2: x(t), y1: 22, y2: H - 22 }));
-    s.append(svg("text", { x: x(t), y: H - 6, "text-anchor": "middle", klasse: "zahl", text: t.toFixed(2) }));
+    s.append(svg("text", { x: x(t), y: H - 6, "text-anchor": "middle", klasse: "zahl", text: zahl(t) }));
   }
   const huerden = zeilen.filter((z) => z.huerde).map((z) => z.balanced_accuracy);
   const huerde = huerden.length ? Math.max(...huerden) : null;
   if (huerde !== null) {
     s.append(svg("line", { x1: x(huerde), x2: x(huerde), y1: 16, y2: H - 22, stroke: farbe("--warn"), "stroke-width": 1.5 }));
-    s.append(svg("text", { x: x(huerde), y: 12, "text-anchor": "middle", klasse: "stark", text: `Hürde ${huerde.toFixed(2)}` }));
+    s.append(svg("text", { x: x(huerde), y: 12, "text-anchor": "middle", klasse: "stark", text: `Hürde ${zahl(huerde)}` }));
   }
   const hell = farbe("--text"), leise = farbe("--leise"), gruen = farbe("--gruen"), flaeche = farbe("--flaeche");
   zeilen.forEach((z, i) => {
@@ -104,12 +104,20 @@ function konfusionsMatrix(container, klassen, wahr, vorh, fenster, anteil) {
 
 /* Ringe über Station: eine Bahn je Klasse; Wäsche = Längsschnitt, Strich = Vorhersage (blass = außerhalb der
    Anwendbarkeit), Raute = beobachtete Klasse an einer Referenzbohrung. Fadenkreuz mit allen Werten des Rings. */
-function ringeDiagramm(container, ringe, klassen, bohrungen) {
-  const W = breiteVon(container, 480), links = 150, rechts = 16, oben = 30, bahn = 34, unten = 28;
-  const H = oben + klassen.length * bahn + unten;
+function ringeDiagramm(container, ringe, klassen, bohrungen, { bahn = 34 } = {}) {
+  const W = breiteVon(container, 480), links = 150, rechts = 16, unten = 28;
   const st = ringe.map((r) => r.station_schneidrad ?? r.station_ring ?? r.ring);
   const lo = Math.min(...st), hi = Math.max(...st);
   const x = skala(lo, hi, links, W - rechts);
+  // Namen naher Bohrungen in Zeilen übereinander, damit keiner einen anderen verdeckt
+  const reihen = [], reihe = new Map();
+  for (const b of bohrungen.filter((f) => f.station !== null && f.station >= lo && f.station <= hi).sort((a, c) => a.station - c.station)) {
+    const halb = b.bohrung_id.length * 3.2 + 4, bx = x(b.station);
+    let i = reihen.findIndex((ende) => ende < bx - halb);
+    if (i < 0) { i = reihen.length; reihen.push(0); }
+    reihen[i] = bx + halb; reihe.set(b, i);
+  }
+  const oben = 18 + 13 * Math.max(1, reihen.length), H = oben + klassen.length * bahn + unten;
   const yBahn = (c) => oben + klassen.indexOf(c) * bahn;
   const s = svg("svg", { klasse: "diagramm", viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img",
     "aria-label": "Vorhersage je Ring, Längsschnitt und Bohrungen über der Station" });
@@ -148,8 +156,9 @@ function ringeDiagramm(container, ringe, klassen, bohrungen) {
   for (const b of bohrungen) {
     if (b.station === null || b.station < lo || b.station > hi) continue;
     const bx = x(b.station);
-    s.append(svg("line", { x1: bx, x2: bx, y1: oben - 4, y2: H - unten, stroke: farbe("--achse"), "stroke-width": 1 }));
-    s.append(svg("text", { x: bx, y: oben - 8, "text-anchor": "middle", text: b.bohrung_id }));
+    const yName = oben - 8 - 13 * (reihe.get(b) || 0);
+    s.append(svg("line", { x1: bx, x2: bx, y1: yName + 4, y2: H - unten, stroke: farbe("--achse"), "stroke-width": 1 }));
+    s.append(svg("text", { x: bx, y: yName, "text-anchor": "middle", text: b.bohrung_id }));
     if (klassen.includes(b.wahr)) {
       const by = yBahn(b.wahr) + bahn / 2;
       s.append(svg("rect", { x: bx - 5, y: by - 5, width: 10, height: 10, transform: `rotate(45 ${bx} ${by})`,
@@ -192,7 +201,7 @@ function abstandDiagramm(container, baender) {
     "aria-label": "Übereinstimmung mit dem Längsschnitt nach Abstand zur nächsten Bohrung" });
   for (const t of [0, 0.25, 0.5, 0.75, 1]) {
     s.append(svg("line", { klasse: t === 0 ? "achse" : "gitter", x1: links, x2: W - 10, y1: y(t), y2: y(t) }));
-    s.append(svg("text", { x: links - 6, y: y(t) + 4, "text-anchor": "end", klasse: "zahl", text: t.toFixed(2) }));
+    s.append(svg("text", { x: links - 6, y: y(t) + 4, "text-anchor": "end", klasse: "zahl", text: zahl(t) }));
   }
   const f = farbe("--c1"), hell = farbe("--text");
   zeilen.forEach((b, i) => {
@@ -222,7 +231,7 @@ function paarBalken(container, paare) {
   const s = svg("svg", { klasse: "diagramm", viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img", "aria-label": "Balanced accuracy: zufällige Splits gegen Bohrung" });
   for (const t of [0, 0.25, 0.5, 0.75, 1]) {
     s.append(svg("line", { klasse: t === 0 ? "achse" : "gitter", x1: x(t), x2: x(t), y1: 4, y2: H - 22 }));
-    s.append(svg("text", { x: x(t), y: H - 6, "text-anchor": "middle", klasse: "zahl", text: t.toFixed(2) }));
+    s.append(svg("text", { x: x(t), y: H - 6, "text-anchor": "middle", klasse: "zahl", text: zahl(t) }));
   }
   const f = farbe("--c1");
   paare.forEach(([name, wert], i) => {
@@ -255,18 +264,18 @@ function ursacheMarke(s, klasse, cx, cy, flaeche) {
 /* Erwartungsband entlang der Station: Fläche = konformes Band der Klasse des Längsschnitts am Ring, Linie = Antwort
    je Ring, Marken = Ringe außerhalb nach Ursache; oben ein Streifen mit der Einheit des Längsschnitts. Optional
    Wechselpunkte (PELT) als Haarlinien. Fadenkreuz mit allen Werten des Rings. */
-function bandDiagramm(container, ringe, klassen, { groesse = "", wechselpunkte = [], hoehe = 300 } = {}) {
+function bandDiagramm(container, ringe, klassen, { groesse = "", wechselpunkte = [], hoehe = 300, links = 56, bereich = null } = {}) {
   const zeilen = ringe.filter((r) => r.band_wert !== null && r.band_wert !== undefined);
   if (!zeilen.length) return leer("Keine Werte der Antwort in den Ringen.");
-  const W = breiteVon(container, 480), links = 56, rechts = 16, oben = 26, unten = 30, H = hoehe;
+  const W = breiteVon(container, 480), rechts = 16, oben = 26, unten = 30, H = hoehe, name = groesseName(groesse);
   const st = zeilen.map((r) => r.station_schneidrad ?? r.ring);
   const werte = zeilen.flatMap((r) => [r.band_wert, r.band_lo, r.band_hi]).filter((v) => v !== null && Number.isFinite(v));
-  const lo = Math.min(...st), hi = Math.max(...st);
+  const [lo, hi] = bereich || [Math.min(...st), Math.max(...st)];       // gleicher Bereich wie das Diagramm darüber
   let y0 = Math.min(...werte), y1 = Math.max(...werte);
   const rand = (y1 - y0) * 0.06; y0 -= rand; y1 += rand;
   const x = skala(lo, hi, links, W - rechts), y = skala(y0, y1, H - unten, oben + 12);
   const s = svg("svg", { klasse: "diagramm", viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img",
-    "aria-label": `Antwort ${groesse} je Ring mit dem Erwartungsband der Klasse des Längsschnitts` });
+    "aria-label": `${name} je Ring mit dem Erwartungsband der Klasse des Längsschnitts` });
   for (const t of ticks(y0, y1, 4)) {
     s.append(svg("line", { klasse: "gitter", x1: links, x2: W - rechts, y1: y(t), y2: y(t) }));
     s.append(svg("text", { x: links - 6, y: y(t) + 4, "text-anchor": "end", klasse: "zahl", text: t.toLocaleString("de-DE") }));
@@ -310,17 +319,17 @@ function bandDiagramm(container, ringe, klassen, { groesse = "", wechselpunkte =
     const r = zeilen[best], u = URSACHEN[r.abweichung];
     kreuz.setAttribute("x1", x(st[best])); kreuz.setAttribute("x2", x(st[best])); kreuz.setAttribute("visibility", "visible");
     tipp(e, [el("b", { text: `Ring ${r.ring} · Station ${Number(st[best]).toLocaleString("de-DE")}` }),
-      ttZeile(zahl(r.band_wert), groesse), ttZeile(`${zahl(r.band_lo)}–${zahl(r.band_hi)}`, `Band ${r.laengsschnitt_einheit ?? ""}`),
+      ttZeile(zahl(r.band_wert), name), ttZeile(`${zahl(r.band_lo)}–${zahl(r.band_hi)}`, `Band ${r.laengsschnitt_einheit ?? ""}`),
       ttZeile(r.band_flag === "ja" ? `außerhalb (${r.band_richtung})` : r.band_flag, "Band"),
       u ? ttZeile(`${u.zeichen} ${u.text}`, "Ursache", farbe(u.farbe)) : null,
-      r.abweichung_grund ? el("div", { klasse: "leise", text: r.abweichung_grund }) : null,
+      r.abweichung_grund ? el("div", { klasse: "leise", text: satz(r.abweichung_grund) }) : null,
       r.band_normiert ? ttZeile(r.band_normiert, "normalisiert (F09)") : null]);
   });
   treffer.addEventListener("pointerleave", () => { kreuz.setAttribute("visibility", "hidden"); tippWeg(); });
   s.append(treffer);
   const da = new Set(zeilen.filter((r) => r.band_flag === "ja").map((r) => r.abweichung));
   return el("div", {}, s, el("div", { klasse: "legende" },
-    el("span", {}, el("i", { klasse: "linie", stil: `--farbe:${farbe("--leise")}` }), `Antwort je Ring (${groesse})`),
+    el("span", {}, el("i", { klasse: "linie", stil: `--farbe:${farbe("--leise")}` }), `${name} je Ring`),
     el("span", {}, el("i", { stil: `--farbe:${band};opacity:.25` }), "Band der Klasse des Längsschnitts"),
     wechselpunkte.length ? el("span", {}, el("i", { klasse: "linie", stil: `--farbe:${farbe("--link")}` }), "Wechselpunkt (PELT)") : null,
     Object.entries(URSACHEN).filter(([k]) => da.has(k)).map(([k, u]) =>
@@ -335,7 +344,7 @@ function intervallDiagramm(container, zeilen, { min = 0, max = 1, referenz = nul
   const s = svg("svg", { klasse: "diagramm", viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img", "aria-label": "Werte mit Intervall" });
   for (const t of ticks(min, max, 4)) {
     s.append(svg("line", { klasse: "gitter", x1: x(t), x2: x(t), y1: 20, y2: H - 20 }));
-    s.append(svg("text", { x: x(t), y: H - 5, "text-anchor": "middle", klasse: "zahl", text: t.toFixed(nachkomma === 0 ? 0 : Math.min(2, nachkomma)) }));
+    s.append(svg("text", { x: x(t), y: H - 5, "text-anchor": "middle", klasse: "zahl", text: zahl(t, nachkomma === 0 ? 0 : Math.min(2, nachkomma)) }));
   }
   if (referenz !== null) {
     s.append(svg("line", { x1: x(referenz), x2: x(referenz), y1: 14, y2: H - 20, stroke: farbe("--warn"), "stroke-width": 1.5 }));
@@ -350,9 +359,9 @@ function intervallDiagramm(container, zeilen, { min = 0, max = 1, referenz = nul
       s.append(svg("line", { x1: x(Math.max(min, z.lo)), x2: x(Math.min(max, z.hi)), y1: yy, y2: yy, stroke: f, "stroke-width": 2, "stroke-linecap": "round" }));
     s.append(svg("circle", { cx: x(z.wert), cy: yy, r: 5.5, fill: z.art === "baseline" ? flaeche : f, stroke: z.art === "baseline" ? f : flaeche, "stroke-width": 2 }));
     s.append(svg("text", { x: W - rechts + 16, y: yy + 4, klasse: "stark zahl",
-      text: z.lo === null || z.lo === undefined ? zahl(z.wert, nachkomma) : `${zahl(z.wert, nachkomma)} [${zahl(z.lo, nachkomma)}–${zahl(z.hi, nachkomma)}]` }));
+      text: z.lo === null || z.lo === undefined ? zahl(z.wert, nachkomma) : `${zahl(z.wert, nachkomma)} [${zahl(z.lo, nachkomma)}; ${zahl(z.hi, nachkomma)}]` }));
     const t = svg("rect", { klasse: "treffer", x: 0, y: yy - zeile / 2, width: W, height: zeile, tabindex: 0 });
-    trefferTipp(t, () => [el("b", { text: z.name }), ttZeile(z.lo === null || z.lo === undefined ? zahl(z.wert, nachkomma) : `${zahl(z.wert, nachkomma)} [${zahl(z.lo, nachkomma)}–${zahl(z.hi, nachkomma)}]`, z.titel || ""),
+    trefferTipp(t, () => [el("b", { text: z.name }), ttZeile(z.lo === null || z.lo === undefined ? zahl(z.wert, nachkomma) : `${zahl(z.wert, nachkomma)} [${zahl(z.lo, nachkomma)}; ${zahl(z.hi, nachkomma)}]`, z.titel || ""),
       z.notiz ? el("div", { klasse: "leise", text: z.notiz }) : null]);
     s.append(t);
   });
@@ -368,7 +377,7 @@ function balkenDiagramm(container, zeilen, { nachkomma = 3, titel = "" } = {}) {
   const s = svg("svg", { klasse: "diagramm", viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img", "aria-label": titel || "Balken" });
   for (const t of ticks(min, max, 4)) {
     s.append(svg("line", { klasse: t === 0 ? "achse" : "gitter", x1: x(t), x2: x(t), y1: 4, y2: H - 22 }));
-    s.append(svg("text", { x: x(t), y: H - 6, "text-anchor": "middle", klasse: "zahl", text: t.toFixed(2) }));
+    s.append(svg("text", { x: x(t), y: H - 6, "text-anchor": "middle", klasse: "zahl", text: zahl(t) }));
   }
   const f = farbe("--c1"), hell = farbe("--text");
   zeilen.forEach((z, i) => {

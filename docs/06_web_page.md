@@ -29,10 +29,32 @@ On Windows `start.bat` does the same with a double click (creates `.venv` on the
 | Part | Like Orange | Content |
 |---|---|---|
 | Header | — | brand, the package in use with its chain (`ground-tunnel ← ground-model`), **▶ Ausführen**, *automatisch* (Orange's *Apply automatically*), family switch GroundModel / GroundTunnel / GroundML, menu (version, the workflow for Orange as `.ows`, *Knoten neu anordnen*, source code) |
-| Toolbox (left) | widget toolbox with categories and a filter | Daten, Auswahl, Modell, Bewertung, Vorhersage, Prüfung, Ausgabe; a click opens the widget; a learner not in the workflow is added by a click |
-| Canvas | canvas with round nodes, dashed ports, curved links named by their channel | the workflow of the example `.ows`; nodes can be dragged (positions stay in the browser); a node shows its state: ✓ done, ! a hint, × error, … running, · stale; a link is dashed while no data flows |
-| Window | widget window: control area and main area, status line with input and output | the widget chosen on the canvas or in the toolbox |
+| Toolbox (left) | widget toolbox with categories and a filter | first the two views **Überblick** and **Workflow**, then Daten, Auswahl, Modell, Bewertung, Vorhersage, Prüfung, Ausgabe; a click opens the widget; a learner not in the workflow is added by a click; every widget shows its state (✓ done, ! a hint, × error, … running, · stale) |
+| Workflow (view) | canvas with round nodes, dashed ports, curved links named by their channel | the workflow of the example `.ows` over the whole area; nodes can be dragged (positions stay in the browser); a node shows its state with the same signs; a link is dashed while no data flows; a click opens the widget |
+| Widget (view) | widget window: control area and main area, status line with input and output | the widget chosen in the toolbox or on the canvas, from the top of the page; under its controls stand the widgets its data come from and go to |
+| Überblick (view) | — | the result of the last run in four questions, see below |
 | Status line | status bar | the step of the current run, then *Fertig* |
+
+**One view at a time** (ML31). Beside the toolbox stands one view in full size: the overview, the workflow or a widget. The
+address names it (`#bewertung`), so *back* works and a view can be linked. *▶ Ausführen* pressed in a widget that comes
+before the run (Ground-Paket, Datenlage, Merkmale, a learner) opens the overview, which shows the steps of the run and
+then its result; pressed in a widget with a result it stays there.
+
+**Überblick** answers four questions with numbers of the report and of the data situation, and computes nothing (ML2):
+
+| Question | Numbers | Leads to |
+|---|---|---|
+| Reichen die Daten? | workflows possible, windows used as reference, classes, rings | Datenlage, Ground-Paket |
+| Erkennt die Maschine den Boden? | balanced accuracy of the chosen model with interval, the best hurdle; or that no model passes it | Ground-Bewertung, Konfusionsmatrix, Robustheit |
+| Wo gilt die Vorhersage? | rings inside the area of applicability, coverage of the conformal sets against the target with interval and n | Ground-Vorhersage, Ringe über Station, Übereinstimmung nach Abstand |
+| Wo weicht der Vortrieb ab? | rings outside the band, consistent with geology, explained by machine and operation, too short, not checkable | Abweichungsprüfung, Erwartungsband |
+
+Directly below stand the **Vorbehalte** (`einordnung` and `hinweise` of the report, complete), then the prediction per ring
+and the band over the same stations. A question is marked `!` as soon as the report has a reservation about it.
+
+**Names and numbers**: Kennzahlen carry the name of the Data Dictionary, the column of the CSV stands beside it or in the
+tooltip; numbers have a decimal comma as in GroundModel and GroundTunnel. Sentences of the core (written with a point for
+console and report) are shown with a comma; report, package and CSV do not change.
 
 ## 2 Widgets
 

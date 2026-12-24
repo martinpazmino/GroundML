@@ -167,6 +167,54 @@ def test_skripte_der_seite_sind_gueltig():
         assert r.returncode == 0, r.stderr
 
 
+def _kennungen(js: str, liste: str) -> list[str]:
+    block = js[js.index(f"const {liste} = ["):]
+    return re.findall(r'\{ id: "(\w+)"', block[:block.index("\n];")])
+
+
+def test_jede_ansicht_ist_erreichbar():
+    """ML31: jeder Knoten hat ein Widget; Verbindungen, Schritte und Verweise des Ueberblicks nennen nur, was es gibt."""
+    app, widgets, ueber = ((WEB / n).read_text("utf-8") for n in ("app.js", "widgets.js", "ueberblick.js"))
+    knoten, ansichten = _kennungen(app, "KNOTEN"), _kennungen(app, "ANSICHTEN")
+    assert ansichten == ["ueberblick", "workflow"] and len(knoten) == 19
+    werk = widgets[widgets.index("const WIDGETS = {"):]
+    assert [k for k in knoten if not re.search(rf"^  {k}\(steuerung, haupt, fuss\)", werk, re.M)] == []
+    block = app[app.index("const VERBINDUNGEN"):app.index("const SCHRITT_KNOTEN")]
+    assert {x for v in re.findall(r'\["(\w+)", "(\w+)", "', block) for x in v} <= set(knoten)
+    ziele = {z for liste in re.findall(r'\[((?:"[a-z0-9]+"(?:, )?)+)\]\)', ueber) for z in re.findall(r'"(\w+)"', liste)}
+    assert ziele and ziele <= set(knoten)
+
+
+def test_ueberblick_liest_nur_was_bericht_und_datenlage_haben(ap, lauf):
+    """ML31: der Ueberblick rechnet nichts (ML2). Jedes Feld, das er nennt, steht im Bericht oder in der Datenlage."""
+    b, a = ap.lauf_ergebnis(lauf)["bericht"], ap.paket_ansicht("p00-0", halbbreite=5.0)
+    e = a["datenlage"]["empfehlung"]
+    assert {"status"} <= set(e["ablaeufe"][0]) and "lernen_moeglich" in e
+    assert {"modell", "gewaehlt", "balanced_accuracy", "balanced_accuracy_lo", "balanced_accuracy_hi"} <= set(b["bewertung"][0])
+    assert b["gegen_huerde"]["huerde"] in {z["modell"] for z in b["bewertung"]}
+    assert {"ringe_innen", "ringe"} <= set(b["anwendbarkeit"]) and {"abdeckung", "abdeckung_lo", "abdeckung_hi", "soll", "n"} <= set(b["konform"])
+    z = b["band"]["zusammenfassung"]
+    assert {"ausserhalb", "ringe_mit_band"} <= set(z)
+    assert {"maschine", "betrieb", "geologie_moeglich", "unerklaert_kurz", "nicht_pruefbar"} == set(z["je_klasse"])
+    assert sum(z["je_klasse"].values()) == z["ausserhalb"]
+    assert isinstance(b["einordnung"], list) and isinstance(b["hinweise"], list)
+    text = (WEB / "ueberblick.js").read_text("utf-8")
+    assert "b.einordnung" in text and "b.hinweise" in text                          # die Vorbehalte stehen immer daneben
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="ohne Node nicht ausfuehrbar")
+def test_dezimalkomma_aendert_nur_zahlen():
+    """ML31: Saetze des Kerns mit Komma; Paragraphen, Versionen und Kennungen bleiben."""
+    js = (WEB / "app.js").read_text("utf-8")
+    satz = re.search(r"^const satz = .*$", js, re.M).group(0)
+    faelle = {"über der Hürde (+0.14): 95 % [+0.00, +0.37], p = 0.24": "über der Hürde (+0,14): 95 % [+0,00; +0,37], p = 0,24",
+              "Versatz 38.0 m > 25 m": "Versatz 38,0 m > 25 m", "F09 §9.4, D6.1 A, ground-dict@0.11": "F09 §9.4, D6.1 A, ground-dict@0.11",
+              "Data Dictionary 0.11.0": "Data Dictionary 0.11.0"}
+    r = subprocess.run(["node", "-e", f"{satz}\nconsole.log(JSON.stringify({json.dumps(list(faelle))}.map(satz)))"], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout) == list(faelle.values())
+
+
 def test_jede_route_steht_in_docs_06():
     text = (WURZEL / "docs" / "06_web_page.md").read_text("utf-8")
     routen = {(m, r.path) for r in app_bauen(WURZEL / "arbeit_test_nicht_angelegt").routes
@@ -214,7 +262,7 @@ def test_skripte_mit_version(tmp_path):
     c = TestClient(app_bauen(tmp_path / "arbeit"))
     r = c.get("/")
     assert r.headers["cache-control"] == "no-cache"
-    for name in ("app.js", "widgets.js", "diagramme.js", "stil.css"):
+    for name in ("app.js", "widgets.js", "diagramme.js", "ueberblick.js", "stil.css"):
         v = hashlib.sha256((WEB / name).read_bytes()).hexdigest()[:10]
         assert f'/static/{name}?v={v}"' in r.text
         assert c.get(f"/static/{name}?v={v}").headers["cache-control"] == "no-cache"

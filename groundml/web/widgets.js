@@ -3,8 +3,17 @@
    Ausgang wie in der Statuszeile eines Orange-Widgets. Jede Zahl eines Diagramms steht auch in einer Tabelle. */
 
 function fensterZeigen() {
-  const f = $("fenster");
+  const f = $("fenster"), flaeche = zustand.offen === "workflow", hoehe = scrollY;
+  $("leinwand-bereich").hidden = !flaeche;
+  f.hidden = flaeche;
   f.textContent = "";
+  tippWeg();
+  if (flaeche) { leinwandZeichnen(); return; }
+  if (zustand.offen === "ueberblick") { f.style.setProperty("--k", "var(--gruen)"); ueberblickZeigen(f); }
+  else widgetZeigen(f);
+  if (scrollY !== hoehe) scrollTo(0, hoehe);                        // neu gezeichnet, aber an derselben Stelle
+}
+function widgetZeigen(f) {
   const k = KNOTEN.find((x) => x.id === zustand.offen) || KNOTEN[0];
   f.style.setProperty("--k", `var(--k-${k.kat})`);
   const steuerung = el("div", { klasse: "steuerung" });
@@ -25,7 +34,15 @@ function fensterZeigen() {
     return;
   }
   w(steuerung, haupt, fuss);
-  if (!steuerung.childElementCount) steuerung.append(el("p", { klasse: "leise klein", text: "Keine Einstellungen." }));
+  steuerung.append(nachbarn(k));
+}
+/* Woher das Widget seine Daten hat und wohin sie gehen: die Verbindungen des Canvas als Verweise */
+function nachbarn(k) {
+  const zeile = (titel, ids) => ids.length ? el("p", { klasse: "klein nachbarn" }, el("span", { klasse: "leise", text: titel }),
+    [...new Set(ids)].filter((id) => sichtbar(nachKennung(id))).map((id) => verweis(id))) : null;
+  return gruppe("Im Workflow", zeile("Eingang von", VERBINDUNGEN.filter((v) => v[1] === k.id).map((v) => v[0])),
+    zeile("Ausgang nach", VERBINDUNGEN.filter((v) => v[0] === k.id).map((v) => v[1])),
+    el("p", { klasse: "klein nachbarn" }, verweis("workflow", "Im Workflow zeigen")));
 }
 function leer(text, ...mehr) { return el("div", { klasse: "leer-zustand" }, el("p", { text }), ...mehr); }
 function gruppe(titel, ...inhalt) { return el("div", { klasse: "gruppe" }, el("h3", { text: titel }), ...inhalt); }
@@ -38,18 +55,19 @@ function klasseChip(name, klassen) {
     : el("span", { klasse: "klasse", stil: `--farbe:${klassenFarbe(name, klassen)}` }, el("i"), name);
 }
 function tabelle(kopf, zeilen, { zahlen = [] } = {}) {
-  return el("div", { klasse: "tabelle-rahmen" }, el("table", { klasse: "tabelle" },
+  return el("div", { klasse: `tabelle-rahmen ${kopf.length <= 4 ? "schmal" : ""}` }, el("table", { klasse: "tabelle" },
     el("thead", {}, el("tr", {}, kopf.map((h, i) => el("th", { klasse: zahlen.includes(i) ? "z" : "", text: h })))),
     el("tbody", {}, zeilen.map((z) => el("tr", { klasse: z.klasse || "" }, (z.zellen || z).map((c, i) =>
-      el("td", { klasse: zahlen.includes(i) ? "z" : "" }, c instanceof Node ? c : String(c ?? "–"))))))));
+      el("td", { klasse: zahlen.includes(i) ? "z" : String(c).length > 70 ? "lang" : "" }, c instanceof Node ? c : String(c ?? "–"))))))));
 }
+function groesseZelle(spalte) { return el("span", {}, groesseName(spalte), " ", el("code", { klasse: "leise", text: spalte })); }
 function kachel(wert, titel, unter) {
   return el("div", { klasse: "kachel" }, el("div", { klasse: "wert", text: wert }), el("div", { klasse: "titel", text: titel }),
     unter ? el("div", { klasse: "unter", text: unter }) : null);
 }
 function ergebnisOder(haupt, fn) {
   const e = zustand.ergebnis;
-  const laeuft = zustand.lauf && ["laeuft", "wartet"].includes(zustand.lauf.zustand);
+  const laeuft = rechnet();
   if (zustand.lauf && zustand.lauf.zustand === "fehler") haupt.append(el("p", { klasse: "hinweis fehler", text: `Lauf mit Fehler: ${zustand.lauf.fehler}` }));
   if (!e) {
     haupt.append(leer(laeuft ? "Der Workflow rechnet …" : "Noch nicht gerechnet.",
@@ -59,6 +77,11 @@ function ergebnisOder(haupt, fn) {
   if (zustand.veraltet) haupt.append(el("p", { klasse: "hinweis info", text: "Einstellungen geändert: das Ergebnis gehört zum letzten Lauf. ▶ Ausführen rechnet neu." }));
   fn(e, e.bericht);
 }
+
+const themaName = (a, id) => { const d = a.paket.dateien.find((x) => x.thema === id); return (d && d.type) || id; };
+// Kopf der Datentabelle; der Name der Spalte in der CSV steht im Tooltip
+const SPALTEN = { ring: "Ring", station_schneidrad: "Station [m]", vorhersage: "Vorhersage", konforme_menge: "konforme Menge", anwendbar: "anwendbar", di: "DI",
+  laengsschnitt_einheit: "Längsschnitt", band_wert: "Antwort", band_flag: "außerhalb des Bands", abweichung: "Ursache", naechste_bohrung: "nächste Bohrung", abstand_bohrung: "Abstand [m]" };
 
 const WIDGETS = {
   // ------------------------------------------------------------------ Ground-Paket
@@ -109,10 +132,10 @@ const WIDGETS = {
       el("dt", { text: "Kette" }), el("dd", { text: (p.kette || []).join(" ← ") }),
       el("dt", { text: "Wörterbuch" }), el("dd", { text: p.woerterbuch || "–" }),
       el("dt", { text: "Koordinaten" }), el("dd", { text: p.crs || "ohne (Lage als Station)" }),
-      el("dt", { text: "Themen" }), el("dd", { text: p.dateien.filter((d) => d.thema).map((d) => `${d.thema} (${d.rows ?? "?"} Zeilen)`).join(", ") }),
+      el("dt", { text: "Themen" }), el("dd", { text: p.dateien.filter((d) => d.thema).map((d) => `${d.type || d.thema} (${d.rows ?? "?"} Zeilen)`).join(", ") }),
       el("dt", { text: "Ringe" }), el("dd", { text: `${a.ringe.anzahl} · Station ${zahl(a.ringe.station_von, 0)} bis ${zahl(a.ringe.station_bis, 0)}` })));
     if (!p.gueltig) haupt.append(el("p", { klasse: "hinweis fehler", text: `Paket ungültig: ${p.befunde.join("; ")}` }));
-    for (const h of a.hinweise) haupt.append(el("p", { klasse: "hinweis", text: h }));
+    for (const h of a.hinweise) haupt.append(el("p", { klasse: "hinweis", text: satz(h) }));
     if (!p.herkunft_bekannt) haupt.append(el("p", { klasse: "hinweis info", text: "Kein Paket aus GroundModel geerbt: ob eine Bohrung geprüft ist, bleibt unbekannt." }));
     const ref = a.fenster.filter((f) => f.referenz).length, einzeln = a.fenster.filter((f) => f.einzelfall).length;
     haupt.append(el("div", { klasse: "kacheln" }, kachel(String(ref), "Fenster als Referenz", einzeln ? `±${a.halbbreite} m, davon ${einzeln} einzeln berichtet` : `±${a.halbbreite} m`),
@@ -126,7 +149,7 @@ const WIDGETS = {
         klasseChip(f.beobachtet, a.klassen), klasseChip(f.laengsschnitt, a.klassen),
         f.geprueft === true ? el("span", { klasse: "chip ok", text: "✓ geprüft" }) : f.geprueft === false ? el("span", { klasse: "chip warn", text: "⚑ ungeprüft" }) : el("span", { klasse: "leise", text: "unbekannt" }),
         f.einzelfall ? el("span", { klasse: "chip warn", title: "Klasse an nur einer Bohrung: im leave-one-borehole-out nicht lernbar, nicht in der Bewertung", text: "Einzelfall" })
-          : f.referenz ? el("span", { klasse: "chip ok", text: "✓ Referenz" }) : el("span", { klasse: "chip aus", title: f.grund, text: `✗ ${f.grund}` })] })),
+          : f.referenz ? el("span", { klasse: "chip ok", text: "✓ Referenz" }) : el("span", { klasse: "chip aus", title: satz(f.grund), text: `✗ ${satz(f.grund)}` })] })),
       { zahlen: [1, 2, 3] }));
     fuss.append(el("span", { text: `Ausgang Referenz: ${ref} Fenster` }), el("span", { text: `Ausgang Ringe: ${a.ringe.anzahl}` }));
   },
@@ -154,7 +177,7 @@ const WIDGETS = {
       kachel(`${fh.gueltig ?? 0}/${fh.fenster ?? 0}`, "Bohrungsfenster gültig", `±${fh.halbbreite ?? a.halbbreite} m an ${fh.bohrungen ?? 0} Bohrungen`),
       kachel(String(Object.keys(fh.klassen || {}).length), "Klassen mit Fenstern", Object.keys(fh.klassen || {}).join(", ") || "–"),
       kachel(String(m.zulaessig.length), "zulässige Merkmale", `${m.standard.length} im Standard`)));
-    haupt.append(tabelle(["Thema", "Zeilen"], Object.entries(d.tabellen).map(([t, n]) => [t, n ?? "?"]), { zahlen: [1] }));
+    haupt.append(tabelle(["Thema", "Zeilen"], Object.entries(d.tabellen).map(([t, n]) => [themaName(a, t), n ?? "?"]), { zahlen: [1] }));
     const ja = (x) => x ? "ja" : "nein";
     const anteil = (x) => x === null || x === undefined ? "–" : `${Math.round(x * 100)} %`;
     haupt.append(el("dl", { klasse: "eigenschaften" },
@@ -162,7 +185,7 @@ const WIDGETS = {
       el("dt", { text: "Boden je Ring" }), el("dd", { text: Object.entries(r.boden_je_ring || {}).map(([k, v]) => `${k} ${v}`).join(", ") || "–" }),
       el("dt", { text: "Lage" }), el("dd", { text: `Station ${ja(r.station)} · Abstand zur Bohrung ${ja(r.abstand_bohrung)} · zur Schichtgrenze ${ja(r.abstand_grenze)} · Anlaufphase ${r.anlaufphase ?? "–"} Ringe` }),
       el("dt", { text: "Ausschlüsse" }), el("dd", { text: Object.entries(fh.ausschluesse || {}).map(([k, v]) => `${k} ${v}`).join(", ") || "keine" }),
-      el("dt", { text: "Sollwerte" }), el("dd", { text: m.sollwerte.join(", ") || "keine" }),
+      el("dt", { text: "Sollwerte" }), el("dd", { text: m.sollwerte.map(groesseName).join(", ") || "keine" }),
       el("dt", { text: "Anteile an der Ortsbrust" }), el("dd", { text: m.ortsbrust_anteile.length ? `${m.ortsbrust_anteile.length} Spalten` : "keine" }),
       el("dt", { text: "Belege" }), el("dd", { text: `${b.schichtberichte} Schichtberichte · ${b.ereignisse} Ereignisse` + (Object.keys(b.ereignis_klassen).length ? ` (${Object.entries(b.ereignis_klassen).map(([k, v]) => `${k} ${v}`).join(", ")})` : "") }),
       el("dt", { text: "Stillstände" }), el("dd", { text: `${b.ringe_mit_stillstand} Ringe mit Stillstand · Deckung Schichtberichte ${anteil(b.schichtbericht_deckung)} · Vortriebsberichte ${anteil(b.bericht_deckung)} · Ereignisberichte ${anteil(b.ereignis_deckung)}` + (b.deckung_nahe && Object.keys(b.deckung_nahe).length ? ` · nahe Grenzen: ${Object.entries(b.deckung_nahe).map(([k, v]) => `${k === "ereignis" ? "Ereignisse" : "Berichte"} ${anteil(v)}`).join(", ")}` : "") }),
@@ -171,17 +194,18 @@ const WIDGETS = {
     // 2. Was möglich ist
     const marke = { moeglich: ["ok", "✓ möglich"], eingeschraenkt: ["warn", "~ eingeschränkt"], nicht_moeglich: ["aus", "✗ nicht möglich"] };
     haupt.append(el("h3", { text: `2 · Was möglich ist (Referenz ±${e.halbbreite} m)` }));
-    for (const h of e.hinweise) haupt.append(el("p", { klasse: "hinweis", text: h }));
+    for (const h of e.hinweise) haupt.append(el("p", { klasse: "hinweis", text: satz(h) }));
     haupt.append(el("ul", { klasse: "ablaeufe" }, ...e.ablaeufe.map((x) => el("li", {},
       el("div", { klasse: "ablauf-kopf" }, el("span", { klasse: `chip ${marke[x.status][0]}`, text: marke[x.status][1] }),
         el("strong", { text: x.name }), el("span", { klasse: "leise klein", text: x.frage })),
-      el("div", { klasse: "klein", text: x.gruende.join("; ") }),
-      x.fehlt.length ? el("div", { klasse: "klein", text: `Fehlt: ${x.fehlt.join("; ")}` }) : null,
+      el("div", { klasse: "klein", text: satz(x.gruende.join("; ")) }),
+      x.fehlt.length ? el("div", { klasse: "klein", text: `Fehlt: ${satz(x.fehlt.join("; "))}` }) : null,
       el("div", { klasse: "leise klein", text: `${x.vorgehensplan} · ${x.schritt}` })))));
     haupt.append(e.lernen_moeglich
       ? el("div", { klasse: "leiste", stil: "display:flex;gap:8px;flex-wrap:wrap" },
         el("button", { klasse: "knopf", type: "button", text: "Weiter: Merkmale", onclick: () => oeffnen("merkmale") }),
-        el("button", { klasse: "knopf zweit", type: "button", text: "▶ Ausführen", onclick: ausfuehren }))
+        el("button", { klasse: "knopf zweit", type: "button", text: "▶ Ausführen", onclick: () => { oeffnen("ueberblick"); ausfuehren(); } }),
+        zustand.ergebnis && !zustand.veraltet ? el("button", { klasse: "knopf zweit", type: "button", text: "Ergebnis ansehen", onclick: () => oeffnen("ueberblick") }) : null)
       : el("p", { klasse: "hinweis fehler", text: "Mit diesen Daten lässt sich kein Boden aus der Maschine lernen; die beschreibenden Abläufe oben gehen trotzdem." }));
     const n = e.ablaeufe.filter((x) => x.status === "moeglich").length;
     fuss.append(el("span", { text: `Eingang: ${Object.keys(d.tabellen).length} Themen, ${r.anzahl} Ringe` }),
@@ -244,7 +268,7 @@ const WIDGETS = {
       const box = el("div", {});
       haupt.append(box);
       box.append(waldDiagramm(haupt, zeilen));
-      for (const h of b.hinweise) haupt.append(el("p", { klasse: "hinweis", text: h }));
+      for (const h of b.hinweise) haupt.append(el("p", { klasse: "hinweis", text: satz(h) }));
       haupt.append(tabelle(["Modell", "balanced acc.", "95 %", "Makro-F1", "κ", "Brier", "Hürde", "gewählt"],
         zeilen.map((z) => ({ klasse: z.gewaehlt ? "gewaehlt" : "", zellen: [z.modell, zahl(z.balanced_accuracy),
           `${zahl(z.balanced_accuracy_lo)}–${zahl(z.balanced_accuracy_hi)}`, zahl(z.macro_f1), zahl(z.kappa), zahl(z.brier),
@@ -256,7 +280,7 @@ const WIDGETS = {
           [m, signiert(z.unterschied), `${signiert(z.lo)} … ${signiert(z.hi)}`]), { zahlen: [1] }));
         haupt.append(el("p", { klasse: "leise klein", text: `p = ${zahl(g.p, 3)} für das beste Modell, die Auswahl unter mehreren Modellen eingerechnet. Schließt der Bereich 0 ein, ist das Modell von der Hürde nicht sicher zu unterscheiden.` }));
       }
-      for (const x of b.einordnung || []) haupt.append(el("p", { klasse: "hinweis info", text: x }));
+      for (const x of b.einordnung || []) haupt.append(el("p", { klasse: "hinweis info", text: satz(x) }));
       if (o) {
         haupt.append(el("h3", { text: "Dieselbe Bewertung ohne Stützdruck" }));
         haupt.append(tabelle(["Modell", "balanced acc.", "mit Stützdruck"], o.bewertung.filter((z) => !z.baseline).map((z) =>
@@ -341,7 +365,7 @@ const WIDGETS = {
     steuerung.append(gruppe("Lesen", el("p", { klasse: "klein", stil: "margin:0", text: "Eine Bahn je Klasse. Wo Strich und Fläche in derselben Bahn liegen, folgt die Vorhersage dem Längsschnitt. Fahren Sie mit der Maus über die Achse." })));
     ergebnisOder(haupt, (erg, b) => {
       if (!b.gewaehlt) { haupt.append(leer("Keine Vorhersage: kein Modell schlägt die Hürde.")); return; }
-      haupt.append(ringeDiagramm(haupt, erg.ringe, b.klassen, b.lobo.fenster));
+      haupt.append(ringeDiagramm(haupt, erg.ringe, b.klassen, b.lobo.fenster, { bahn: 64 }));
       const gleich = erg.ringe.filter((r) => r.vorhersage && r.vorhersage === r.laengsschnitt_einheit).length;
       haupt.append(el("p", { klasse: "leise", text: `${gleich} von ${erg.ringe.length} Ringen wie der Längsschnitt. Abweichungen sind Stellen zum Nachsehen (Schichtbericht, Ortsbrust), keine Fehler des Gutachtens.` }));
       fuss.append(el("span", { text: `Eingang: ${erg.ringe.length} Ringe mit Vorhersage` }));
@@ -383,11 +407,11 @@ const WIDGETS = {
       const teil = zeilen.slice(zustand.seite * proSeite, (zustand.seite + 1) * proSeite);
       const kopf = el("tr", {}, spalten.map((s) => el("th", {}, el("button", { type: "button", onclick: () => {
         zustand.sortierung = { spalte: s, auf: zustand.sortierung.spalte === s ? !zustand.sortierung.auf : true }; fensterZeigen(); },
-        text: s + (s === spalte ? (auf ? " ▲" : " ▼") : "") }))));
+        title: `Spalte ${s} der CSV`, text: (SPALTEN[s] || s) + (s === spalte ? (auf ? " ▲" : " ▼") : "") }))));
       const zahlSp = (s) => ["ring", "station_schneidrad", "di", "abstand_bohrung", "band_wert"].includes(s);
-      haupt.append(el("div", { klasse: "tabelle-rahmen", stil: "max-height:520px" }, el("table", { klasse: "tabelle" }, el("thead", {}, kopf),
+      haupt.append(el("div", { klasse: "tabelle-rahmen", stil: "max-height:calc(100vh - 250px)" }, el("table", { klasse: "tabelle" }, el("thead", {}, kopf),
         el("tbody", {}, teil.map((r) => el("tr", {}, spalten.map((s) => el("td", { klasse: zahlSp(s) ? "z" : "" },
-          ["vorhersage", "laengsschnitt_einheit"].includes(s) ? klasseChip(r[s], b.klassen) : typeof r[s] === "number" && !Number.isInteger(r[s]) ? zahl(r[s], s === "di" ? 2 : 1) : String(r[s] ?? "–")))))))));
+          ["vorhersage", "laengsschnitt_einheit"].includes(s) ? klasseChip(r[s], b.klassen) : s === "abweichung" ? (URSACHEN[r[s]] ? `${URSACHEN[r[s]].zeichen} ${URSACHEN[r[s]].text}` : r[s] || "–") : typeof r[s] === "number" && !Number.isInteger(r[s]) ? zahl(r[s], s === "di" ? 2 : 1) : String(r[s] ?? "–")))))))));
       haupt.append(el("div", { stil: "display:flex;gap:8px;align-items:center" },
         el("button", { klasse: "knopf zweit klein", type: "button", text: "‹", disabled: zustand.seite === 0, onclick: () => { zustand.seite--; fensterZeigen(); } }),
         el("span", { klasse: "leise klein", text: `Seite ${zustand.seite + 1} von ${seiten} · ${zeilen.length} Ringe` }),
@@ -422,13 +446,13 @@ const WIDGETS = {
       const merkmale = e.merkmale.map((m) => m.merkmal);
       zustand.kwMerkmal = merkmale.includes(zustand.kwMerkmal) ? zustand.kwMerkmal : merkmale[0];
       steuerung.append(gruppe("Kennzahl im Diagramm", el("select", { onchange: (ev) => { zustand.kwMerkmal = ev.target.value; fensterZeigen(); } },
-        merkmale.map((m) => el("option", { value: m, text: m, selected: m === zustand.kwMerkmal })))));
+        merkmale.map((m) => el("option", { value: m, text: groesseName(m), selected: m === zustand.kwMerkmal })))));
       haupt.append(el("h3", { text: "Welche Kennzahl trennt die Klassen? Mittleres |δ| über die Klassenpaare" }));
-      haupt.append(balkenDiagramm(haupt, e.merkmale.map((m) => ({ name: merkmalKurz(m.merkmal), wert: m.mittel_abs_delta })), { nachkomma: 2, titel: "mittleres |δ|" }));
+      haupt.append(balkenDiagramm(haupt, e.merkmale.map((m) => ({ name: groesseName(m.merkmal), wert: m.mittel_abs_delta })), { nachkomma: 2, titel: "mittleres |δ|" }));
       haupt.append(tabelle(["Kennzahl", "mittleres |δ|", "größtes |δ|", "getrennte Paare", "davon belastbar", "Paare"],
-        e.merkmale.map((m) => [m.merkmal, zahl(m.mittel_abs_delta), zahl(m.max_abs_delta), m.getrennte_paare, m.getrennt_belastbar ?? "–", m.paare_n]), { zahlen: [1, 2, 3, 4, 5] }));
+        e.merkmale.map((m) => [groesseZelle(m.merkmal), zahl(m.mittel_abs_delta), zahl(m.max_abs_delta), m.getrennte_paare, m.getrennt_belastbar ?? "–", m.paare_n]), { zahlen: [1, 2, 3, 4, 5] }));
       const m = e.merkmale.find((x) => x.merkmal === zustand.kwMerkmal);
-      haupt.append(el("h3", { text: `${m.merkmal}: Cliff's delta je Klassenpaar (95 %, Bootstrap über Fenster)` }));
+      haupt.append(el("h3", { text: `${groesseName(m.merkmal)}: Cliff's delta je Klassenpaar (95 %, Bootstrap über Fenster)` }));
       haupt.append(intervallDiagramm(haupt, m.paare.map((p) => ({ name: `${p.klasse_a} – ${p.klasse_b}`, wert: p.delta, lo: p.lo, hi: p.hi,
         art: p.lo > 0 || p.hi < 0 ? "" : "baseline", titel: "Cliff's delta", notiz: `n = ${p.n_a} und ${p.n_b} Fenster` })),
         { min: -1, max: 1, referenz: 0, referenzText: "0 = keine Trennung", besser: "δ > 0: die erste Klasse hat größere Werte. Hohl: das Intervall schließt 0 ein (bei wenigen Fenstern je Klasse häufig)." }));
@@ -436,7 +460,7 @@ const WIDGETS = {
       haupt.append(el("h3", { text: "Wo ändert sich die Antwort? Wechselpunkte und die Grenzen des Längsschnitts (H04)" }));
       if (!w) { haupt.append(leer("Keine Wechselpunkte: zu wenige Ringe oder keine Einheit des Längsschnitts.")); return; }
       const std = w.laeufe[String(w.strafe_faktor)] || w.laeufe[Object.keys(w.laeufe)[1]];
-      haupt.append(el("div", { klasse: "kacheln" }, kachel(String(std.wechselpunkte.length), "Wechselpunkte", `f = ${w.strafe_faktor}, ${w.groesse}`),
+      haupt.append(el("div", { klasse: "kacheln" }, kachel(String(std.wechselpunkte.length), "Wechselpunkte", `f = ${w.strafe_faktor}, ${groesseName(w.groesse)}`),
         kachel(String(w.vor_der_grenze), "vor der Grenze", "Antwort ändert sich früher (≤ 25 Ringe)"),
         kachel(String(w.nach_der_grenze), "nach der Grenze", "Antwort ändert sich später (≤ 25 Ringe)"),
         kachel(String(w.ohne_wechselpunkt_25), "ohne Wechselpunkt", "in 25 Ringen um die Grenze")));
@@ -470,14 +494,14 @@ const WIDGETS = {
       else if (n && n.bewertung) haupt.append(el("p", { klasse: "hinweis", text: "NNDM weicht von leave-one-borehole-out ab: die Ringe liegen weiter von den Fenstern als die Fenster voneinander. Berichten Sie beide." }));
       if (w) {
         haupt.append(el("h3", { text: `Permutationswichtigkeit von ${w.modell} (Verlust an balanced accuracy, ± SD über Wiederholungen)` }));
-        haupt.append(balkenDiagramm(haupt, w.merkmale.map((m) => ({ name: merkmalKurz(m.merkmal), wert: m.verlust, sd: m.sd })), { titel: "Verlust" }));
+        haupt.append(balkenDiagramm(haupt, w.merkmale.map((m) => ({ name: groesseName(m.merkmal), wert: m.verlust, sd: m.sd })), { titel: "Verlust" }));
         haupt.append(tabelle(["Kennzahl", "Verlust", "SD", "Gewicht (Anwendbarkeit)"], w.merkmale.map((m) =>
-          [m.merkmal, zahl(m.verlust, 3), zahl(m.sd, 3), zahl(w.gewichte[m.merkmal], 2)]), { zahlen: [1, 2, 3] }));
+          [groesseZelle(m.merkmal), zahl(m.verlust, 3), zahl(m.sd, 3), zahl(w.gewichte[m.merkmal], 2)]), { zahlen: [1, 2, 3] }));
         haupt.append(el("p", { klasse: "leise klein", text: "Ein negativer Verlust heißt: Vertauschen schadet nicht, die Kennzahl trägt für dieses Modell nichts bei; ihr Gewicht ist 0." }));
       }
       if (v) {
         haupt.append(el("h3", { text: "Verschachtelte Kreuzvalidierung: gewähltes C je äußerem Fold" }));
-        haupt.append(tabelle(["C", "gewählt in Folds"], Object.entries(v.c_haeufigkeit).map(([c, k]) => [c, k]), { zahlen: [0, 1] }));
+        haupt.append(tabelle(["C", "gewählt in Folds"], Object.entries(v.c_haeufigkeit).map(([c, k]) => [komma(c), k]), { zahlen: [0, 1] }));
       }
       fuss.append(el("span", { text: `Eingang Ergebnisse: ${b.fenster} Fenster` }));
     });
@@ -489,26 +513,26 @@ const WIDGETS = {
       gruppe("Normalisiert (F09)", el("p", { klasse: "klein", stil: "margin:0", text: "Dieselbe Antwort nach Abzug der Sollwerte. Steht neben dem rohen Band, nie statt seiner: Bediener stellen den Stützdruck nach dem Boden ein." })));
     ergebnisOder(haupt, (erg, b) => {
       const bd = b.band;
-      if (!bd || !bd.groesse) { haupt.append(leer(bd && bd.hinweis ? bd.hinweis : "Kein Band.")); return; }
+      if (!bd || !bd.groesse) { haupt.append(leer(bd && bd.hinweis ? satz(bd.hinweis) : "Kein Band.")); return; }
       const groessen = Object.keys(bd.baender);
       zustand.bandGroesse = groessen.includes(zustand.bandGroesse) ? zustand.bandGroesse : bd.groesse;
       steuerung.append(gruppe("Kennzahl der Tabelle", el("select", { onchange: (ev) => { zustand.bandGroesse = ev.target.value; fensterZeigen(); } },
-        groessen.map((g) => el("option", { value: g, text: g + (g === bd.groesse ? " (geprüft)" : ""), selected: g === zustand.bandGroesse })))));
-      haupt.append(el("h3", { text: `${bd.groesse} je Ring gegen das Band der Klasse, die der Längsschnitt dort vorhersagt` }));
+        groessen.map((g) => el("option", { value: g, text: groesseName(g) + (g === bd.groesse ? " (geprüft)" : ""), selected: g === zustand.bandGroesse })))));
+      haupt.append(el("h3", { text: `${groesseName(bd.groesse)} je Ring gegen das Band der Klasse, die der Längsschnitt dort vorhersagt` }));
       haupt.append(bandDiagramm(haupt, erg.ringe, b.klassen, { groesse: bd.groesse }));
       const baender = bd.baender[zustand.bandGroesse];
-      haupt.append(el("h3", { text: `Bänder von ${zustand.bandGroesse}` }));
+      haupt.append(el("h3", { text: `Bänder: ${groesseName(zustand.bandGroesse)}` }));
       haupt.append(tabelle(["Klasse", "Ringe", "Bohrungen", "P10", "Median", "P90", "konform von", "bis", "Abdeckung nominal", "konform"],
         Object.entries(baender).map(([k, v]) => v.band
           ? [klasseChip(k, b.klassen), v.ringe, v.bohrungen, zahl(v.p10), zahl(v.median), zahl(v.p90), zahl(v.lo), zahl(v.hi), prozent(v.abdeckung_nominal), prozent(v.abdeckung_konform)]
-          : [klasseChip(k, b.klassen), v.ringe, v.bohrungen, v.grund, "", "", "", "", "", ""]), { zahlen: [1, 2, 3, 4, 5, 6, 7, 8, 9] }));
+          : [klasseChip(k, b.klassen), v.ringe, v.bohrungen, satz(v.grund), "", "", "", "", "", ""]), { zahlen: [1, 2, 3, 4, 5, 6, 7, 8, 9] }));
       haupt.append(el("p", { klasse: "leise klein", text: "Abdeckung: Anteil der Ringe einer Bohrung im Band aus den anderen Bohrungen. Das nominale P10–P90 deckt an einer neuen Stelle meist weniger als 80 % (Vault L01 Teil C); das konforme Band gleicht das aus." }));
       const nz = bd.normalisiert;
       if (nz) {
         haupt.append(el("h3", { text: "Normalisiert nach den Sollwerten (F09 §9.4)" }));
         haupt.append(el("div", { klasse: "kacheln" }, kachel(prozent(bd.zusammenfassung.anteil_ausserhalb), "außerhalb (roh)", `${bd.zusammenfassung.ausserhalb} von ${bd.zusammenfassung.ringe_mit_band} Ringen`),
           kachel(prozent(nz.anteil_ausserhalb), "außerhalb (normalisiert)", `${nz.ausserhalb} von ${nz.ringe_mit_band} Ringen`),
-          ...Object.entries(nz.steigung).map(([s, v]) => kachel(zahl(v, 2), `Steigung ${merkmalKurz(s)}`, `${bd.groesse} je Einheit des Sollwerts`))));
+          ...Object.entries(nz.steigung).map(([s, v]) => kachel(zahl(v, 2), `Steigung ${groesseName(s)}`, `${groesseName(bd.groesse)} je Einheit des Sollwerts`))));
         haupt.append(el("p", { klasse: "hinweis info", text: nz.vorbehalt + ". Liegen deutlich mehr Ringe außerhalb des normalisierten Bands, folgt der Sollwert dem Boden und die Normalisierung nimmt Geologie mit heraus." }));
       }
       fuss.append(el("span", { text: `Eingang: ${erg.ringe.length} Ringe, Bohrungsfenster ±${b.halbbreite_m} m` }), el("span", { text: `Ausgang Band: ${Object.keys(bd.baender[bd.groesse]).length} Klassen` }));
@@ -543,14 +567,14 @@ const WIDGETS = {
       haupt.append(tabelle(["Ringe", "Anzahl", "Richtung", "Ursache", "Beleg"], laeufe.map((l) => {
         const u = URSACHEN[l.klasse];
         return [l.von === l.bis ? String(l.von) : `${l.von}–${l.bis}`, l.ringe, l.richtung,
-          el("span", {}, el("b", { stil: `color:${farbe(u.farbe)}`, text: u.zeichen }), ` ${u.text}`), l.grund];
+          el("span", {}, el("b", { stil: `color:${farbe(u.farbe)}`, text: u.zeichen }), ` ${u.text}`), satz(l.grund)];
       }), { zahlen: [1] }));
       haupt.append(el("h4", { text: "Empfindlichkeit von k (Ringe vereinbar mit Geologie)" }));
       haupt.append(tabelle(["k", "Ringe"], Object.entries(z.geologie_moeglich_je_k).map(([k, n]) => [k + (Number(k) === z.k ? " (gewählt)" : ""), n]), { zahlen: [1] }));
       const m = z.markov;
       if (m && m.p_ausserhalb_bleibt !== null) haupt.append(el("p", { klasse: "leise klein", text: `Beharrung (F14): ein Ring außerhalb folgt mit P = ${zahl(m.p_ausserhalb_bleibt)} auf einen außerhalb; mittlere Lauflänge ${zahl(m.mittlere_lauflaenge, 1)} Ringe.` }));
-      if (z.stufen.length) haupt.append(el("p", { klasse: "leise klein", text: "Stufen in den Sollwerten: " + z.stufen.map((s) => `Ring ${s.ring} ${merkmalKurz(s.sollwert)} ${zahl(s.vorher)} → ${zahl(s.nachher)}`).join("; ") }));
-      fuss.append(el("span", { text: `Eingang Band: ${bd.groesse}` }), el("span", { text: `Ausgang Prüfung: ${bd.laeufe.length} Läufe` }));
+      if (z.stufen.length) haupt.append(el("p", { klasse: "leise klein", text: "Stufen in den Sollwerten: " + z.stufen.map((s) => `Ring ${s.ring} ${groesseName(s.sollwert)} ${zahl(s.vorher)} → ${zahl(s.nachher)}`).join("; ") }));
+      fuss.append(el("span", { text: `Eingang Band: ${groesseName(bd.groesse)}` }), el("span", { text: `Ausgang Prüfung: ${bd.laeufe.length} Läufe` }));
     });
   },
 
@@ -596,4 +620,9 @@ function lernerFenster(id, steuerung, haupt, fuss, eigenschaften) {
   fuss.append(el("span", { text: `Ausgang Lerner: ${an ? "an Ground-Bewertung" : "nicht verbunden"}` }));
 }
 
-window.addEventListener("resize", () => { clearTimeout(window.__groesse); window.__groesse = setTimeout(fensterZeigen, 150); });
+let breiteZuletzt = innerWidth;                                     // nur die Breite ändert die Diagramme; am Telefon wechselt die Höhe beim Rollen
+window.addEventListener("resize", () => {
+  if (innerWidth === breiteZuletzt) return;
+  breiteZuletzt = innerWidth;
+  clearTimeout(window.__groesse); window.__groesse = setTimeout(fensterZeigen, 150);
+});

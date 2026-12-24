@@ -39,7 +39,7 @@ More in [docs/01 GroundML in the Ground Family](docs/01_groundml.md).
   came from.
 - **In Orange**: widgets *Ground-Paket*, *Ground-Bewertung*, *Ground-Vorhersage* and an example workflow
   ([docs/03](docs/03_orange.md)).
-- **Its own page in the style of Orange** (0.3): toolbox, canvas of widgets and links, a window per widget (package,
+- **Its own page in the style of Orange** (0.3): toolbox, an overview of the last run, canvas of widgets and links, a window per widget (package,
   features, Kennzahlen, learners, evaluation, confusion matrix, H09, robustness, prediction, rings over the station,
   agreement by distance, composition, expected band, deviation check, data table, package for GroundTwin); opened from
   GroundTunnel with `?pkg=` ([docs/06](docs/06_web_page.md)).
