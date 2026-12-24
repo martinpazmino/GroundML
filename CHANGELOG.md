@@ -8,6 +8,8 @@
 - **Explanations** (ML34, [docs/06 §2a](docs/06_web_page.md)): cards with meaning, computation, caution and sources (page and
   state) beside widgets and Kennzahlen, a glossary in the menu; internal identifiers are gone from the page and from the
   sentences of the report. No result changes.
+- **Data level** (ML35, [docs/02 §0](docs/02_method_from_the_vault.md)): the Datenlage and `analyse` say which of the levels
+  0–3 the package reaches and what the next one needs. No result changes.
 - **Deviation check with a counter-check** (ML32, ML33, [docs/02 §6](docs/02_method_from_the_vault.md)):
   - before the attribution, `lernen`, the overview and the widget report the share of rings outside per class against
     the 20 % the band leaves outside by design, and the explained runs against the same evidence shifted along the

@@ -232,6 +232,20 @@ const WIDGETS = {
       x.fehlt.length ? el("div", { klasse: "klein", text: `Fehlt: ${satz(x.fehlt.join("; "))}` }) : null))),
       el("details", { klasse: "leise klein bezug" }, el("summary", { text: "Bezug zum Vorgehensplan der Arbeit" }),
         el("ul", {}, e.ablaeufe.map((x) => el("li", { text: `${x.name}: ${x.frage} · ${x.vorgehensplan} · ${x.schritt}` })))));
+
+    // 3. Was fuer bessere Daten fehlt
+    const st = d.stufe;
+    if (st) {                                              // Berichte aelterer Laeufe haben sie nicht
+      const zeichen = (x) => x.erfuellt === null ? ["warn", "? offen"] : x.erfuellt ? ["ok", "✓ erfüllt"] : ["aus", "✗ fehlt"];
+      const punkte = (liste) => el("ul", { klasse: "ablaeufe" }, ...liste.map((x) => el("li", {},
+        el("div", { klasse: "ablauf-kopf" }, el("span", { klasse: `chip ${zeichen(x)[0]}`, text: zeichen(x)[1] }), el("strong", { text: x.was })),
+        el("div", { klasse: "klein", text: `Für Stufe ${x.stufe} nötig: ${x.noetig}. Hier: ${satz(x.hier)}.` }))));
+      const da = st.kriterien.filter((x) => x.erfuellt), offen = st.kriterien.filter((x) => !x.erfuellt);
+      haupt.append(el("h3", { text: `3 · Was für bessere Daten fehlt (Datenstufe ${st.stufe} von 3)` }),
+        el("p", { klasse: "klein", text: `Stufe ${st.stufe}: ${st.bedeutung}.` }), punkte(offen),
+        el("details", { klasse: "leise klein" }, el("summary", { text: `Erfüllt: ${da.length} von ${st.kriterien.length} Angaben` }), punkte(da)),
+        el("p", { klasse: "leise klein", text: "Eine Stufe gilt, wenn alles darunter und auf ihr erfüllt ist. „Offen“: das Paket sagt nichts darüber, bitte an der Lieferung prüfen. Abschnitt 2 zählt, was sich rechnen lässt; die Stufe vergleicht mit der Datenanforderung der Arbeit. Deren Schwellen sind ein Vorschlag und noch nicht bestätigt. Die Stufe ändert kein Ergebnis." }));
+    }
     haupt.append(e.lernen_moeglich
       ? el("div", { klasse: "leiste", stil: "display:flex;gap:8px;flex-wrap:wrap" },
         el("button", { klasse: "knopf", type: "button", text: "Weiter: Merkmale", onclick: () => oeffnen("merkmale") }),

@@ -3,6 +3,7 @@ import copy
 import json
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 from groundml import datenlage as dl
@@ -81,3 +82,55 @@ def test_kommandozeile(beispiel, capsys):
     assert "Empfohlene Abläufe" in out and "leave-one-borehole-out" in out
     assert main(["analyse", str(BEISPIEL), "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["profil"] == dl.PROFIL
+
+
+def kriterium(stufe, anfang):
+    return next(x for x in stufe["kriterien"] if x["was"].startswith(anfang))
+
+
+def test_datenstufe_des_beispiels(beispiel):
+    """Alles fuer Stufe 2 da, nur die Abtastung nicht (20 Datensaetze je Ring): also Stufe 1, und die Ablaeufe bleiben (ML35)."""
+    b = dl.pruefen(beispiel)
+    st = b["stufe"]
+    assert st["stufe"] == 1 and [x["was"] for x in st["kriterien"] if x["stufe"] == 2 and not x["erfuellt"]] == [
+        "Abtastung der Maschinendaten"]
+    assert kriterium(st, "Abtastung")["hier"] == "etwa 150 s" and kriterium(st, "Bohrungen")["hier"] == "15"
+    assert "Datenstufe 1 von 3" in dl.text(b) and "für Stufe 2 fehlt oder ist offen: Abtastung" in dl.text(b)
+
+
+@pytest.mark.parametrize("aendern, stufe, offen", [
+    (lambda r, f: r.assign(datensaetze_vortrieb=286), 2, None),                          # 47,5 min / 285 = 10 s
+    (lambda r, f: r.assign(datensaetze_vortrieb=2851), 2, "Rohdaten"),                   # 1 s: Stufe 3 bleibt offen
+    (lambda r, f: r.assign(datensaetze_vortrieb=286, stuetzdruck_median=None), 1, "Drehmoment"),
+    (lambda r, f: r.drop(columns=["vortrieb_beginn"]), 1, "Abtastung"),
+    (lambda r, f: r.drop(columns=["station_ring", "station_schneidrad"]), 0, "Station")])
+def test_datenstufe_nach_dem_was_fehlt(beispiel, aendern, stufe, offen):
+    r, f = beispiel.tabelle("ringtabelle"), beispiel.tabelle("bohrungsfenster")
+    neu = aendern(r.assign(vortrieb_ende=r["vortrieb_beginn"] + pd.Timedelta(minutes=47.5)), f)
+    lage = dl.analysieren(beispiel)
+    lage["ringe"] = {**lage["ringe"], "station": "station_ring" in neu}
+    st = dl.datenstufe(lage, neu, f)
+    assert st["stufe"] == stufe and st["stufe"] < 3
+    if offen == "Rohdaten":
+        assert kriterium(st, "Rohdaten")["erfuellt"] is None and kriterium(st, "Dichte")["erfuellt"] is None
+    elif offen:
+        assert not kriterium(st, offen)["erfuellt"]
+
+
+def test_abtastung_ueberschaetzt_nur_bei_pausen(beispiel):
+    """Eine lange Pause in vielen Ringen macht die Daten nicht gröber."""
+    r = beispiel.tabelle("ringtabelle")
+    r = r.assign(datensaetze_vortrieb=286, vortrieb_ende=r["vortrieb_beginn"] + pd.Timedelta(minutes=47.5))
+    pause = r.index[: int(len(r) * 0.8)]
+    r.loc[pause, "vortrieb_ende"] += pd.Timedelta(hours=3)
+    assert dl._abtastung(r) == 10.0
+
+
+def test_anteil_knapp_darunter_steht_nicht_als_erfuellt():
+    assert dl._prozent(0.896) == "89 %" and dl._prozent(0.9) == "90 %" and dl._prozent(1.0) == "100 %"
+
+
+def test_datenstufe_ohne_ringe():
+    lage = {"ringe": {"anzahl": 0}, "fenster": {}, "belege": {"bericht_deckung": None}}
+    st = dl.datenstufe(lage, None, None)
+    assert st["stufe"] == 0 and all(not x["erfuellt"] for x in st["kriterien"])
