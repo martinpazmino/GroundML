@@ -132,24 +132,30 @@ def test_stufe_eines_bewegten_sollwerts_bleibt_die_alte_regel():
 
 
 def test_ausserhalb_je_klasse_gegen_den_anteil_des_bands():
-    """ML32: Der Anteil ueber alle Klassen (14 %) liegt unter 20 % und verdeckt B mit 30 %. Genau 20 % ist nicht mehr."""
-    n = {"A": 200, "B": 100, "C": 50, "D": 30}                                         # D hat kein Band
+    """ML32: Der Anteil ueber alle Klassen (18 %) liegt unter 20 % und verdeckt B mit 45 %; die Anlaufphase zaehlt nicht
+    mit, weil das Band ohne sie entsteht."""
+    n = {"A": 600, "B": 300, "C": 50}                                                  # C hat kein Band
     kl = np.repeat(list(n), list(n.values()))
-    y = np.zeros(len(kl))
-    y[:10], y[200:230], y[300:310] = 5.0, 5.0, 5.0                                     # A 5 %, B 30 %, C 20 %
-    ringe = pd.DataFrame({"ring": np.arange(1, len(kl) + 1), "se_rot_median": y})
-    band = {c: {"band": True, "lo": -1.0, "hi": 1.0, "bohrungen": 2} for c in "ABC"} | {"D": {"band": False}}
+    nr = np.arange(1, len(kl) + 1)
+    y = np.where(kl == "A", np.where(nr % 20 == 0, 5.0, 0.0), np.where(nr % 20 < 9, 5.0, 0.0))
+    ringe = pd.DataFrame({"ring": nr, "se_rot_median": y})
+    band = {c: {"band": True, "lo": -1.0, "hi": 1.0} for c in "AB"} | {"C": {"band": False}}
     z = bd.pruefen(ringe, band, "se_rot_median", pd.Series(kl))["zusammenfassung"]
-    nach = z["nach_klasse"]
-    assert z["anteil_ausserhalb"] < nach["erwartet"] == 0.2 and nach["ueber"] == ["B"]
-    assert [(k["klasse"], k["ringe"], k["ausserhalb"], k["ueber"], k["laeufe"]) for k in nach["klassen"]] == [
-        ("A", 200, 10, False, 1), ("B", 100, 30, True, 1), ("C", 50, 10, False, 1)]
-    assert nach["ohne_band"] == {"D": 30} and nach["anlaufphase"] == {"ringe": 0, "ausserhalb": 0}
-    # Das Band entsteht ohne die Anlaufphase: liegen die 30 Ringe von B in ihr, faellt B nicht auf
-    ringe["anlaufphase"] = np.where(ringe["ring"].between(201, 230), "ja", "nein")
-    nach = bd.pruefen(ringe, band, "se_rot_median", pd.Series(kl))["zusammenfassung"]["nach_klasse"]
-    assert nach["ueber"] == [] and nach["anlaufphase"] == {"ringe": 30, "ausserhalb": 30}
-    assert [(k["ringe"], k["ausserhalb"]) for k in nach["klassen"]] == [(200, 10), (70, 0), (50, 10)]
+    alle, a, b = z["gegen_soll"]
+    assert z["anteil_ausserhalb"] < alle["soll"] == 0.2 and not alle["ueberschuss"] and not a["ueberschuss"]
+    assert (b["klasse"], b["ringe"], b["ausserhalb"], b["ueberschuss"]) == ("B", 300, 135, True) and b["ki95"][0] > 0.2
+    assert z["urteil"]["stand"] == "mehr" and "B" in z["urteil"]["text"]
+    ringe["anlaufphase"] = np.where(kl == "B", "ja", "nein")
+    z = bd.pruefen(ringe, band, "se_rot_median", pd.Series(kl))["zusammenfassung"]
+    assert [s["klasse"] for s in z["gegen_soll"]] == [None, "A"] and z["urteil"]["stand"] == "nicht_mehr"
+
+
+def test_genau_der_anteil_des_bands_ist_kein_ueberschuss():
+    """1 − 0,8 ist als Gleitkommazahl kleiner als 0,2: gerundet, sonst laege genau ein Fuenftel darueber."""
+    nr = np.arange(500)
+    ringe = pd.DataFrame({"ring": nr, "se_rot_median": np.where(nr % 5 == 0, 5.0, 0.0)})
+    z = bd.pruefen(ringe, {"A": {"band": True, "lo": -1.0, "hi": 1.0}}, "se_rot_median", pd.Series(["A"] * 500))["zusammenfassung"]
+    assert z["gegen_soll"][0]["anteil"] == 0.2 and not z["gegen_soll"][0]["ueberschuss"] and z["urteil"]["stand"] == "nicht_mehr"
 
 
 def test_beleg_reihenfolge_maschine_vor_betrieb():

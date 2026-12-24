@@ -53,14 +53,16 @@ def test_lauf_bringt_jede_ursache_an_ihren_platz(bericht):
     assert len(v) == 900 and set(v["band_flag"]) <= {"ja", "nein", "kein Band"}
 
 
-def test_der_anteil_ueber_alles_verdeckt_eine_klasse(bericht):
-    """ML32: Insgesamt liegt weniger ausserhalb, als das Band ohnehin laesst, im Geschiebemergel aber mehr."""
-    z = bericht[0]["band"]["zusammenfassung"]
-    n = z["nach_klasse"]
-    assert z["anteil_ausserhalb"] < n["erwartet"] and n["ueber"] == ["Geschiebemergel"]
-    assert sum(k["ausserhalb"] for k in n["klassen"]) + n["anlaufphase"]["ausserhalb"] == z["ausserhalb"]
-    assert sum(k["ringe"] for k in n["klassen"]) + n["anlaufphase"]["ringe"] == z["ringe_mit_band"]
-    assert n["ohne_band"] == {"gemischt": 50} and n["anlaufphase"]["ringe"] == 60
+def test_auffaellig_ist_noch_nicht_belegt(bericht):
+    """ML32: Im Geschiebemergel liegen 30 % ausserhalb, das Intervall reicht aber unter 20 %: offen, keine Warnung. Die
+    Anlaufphase (60 Ringe) zaehlt nicht mit, und der Laengsschnitt nennt nur Einheiten, die an Bohrungen vorkommen."""
+    b = bericht[0]
+    z = b["band"]["zusammenfassung"]
+    alle = z["gegen_soll"][0]
+    gm = next(s for s in z["gegen_soll"] if s["klasse"] == "Geschiebemergel")
+    assert gm["anteil"] > 0.2 > gm["ki95"][0] and alle["anteil"] < 0.2 and alle["ringe"] == z["ringe_mit_band"] - 60
+    assert z["urteil"]["stand"] == "offen" and z["urteil"]["gestuetzt"] is False
+    assert b["zuordnung"] == {"einheiten": {}, "ohne_klasse": {}}
 
 
 def test_anteile_in_prozent_werden_bruchteile(bericht):

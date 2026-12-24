@@ -23,11 +23,13 @@ from . import __version__, paket as pk
 from . import band as bd
 from . import bewertung as bw
 from . import datenlage as dl
+from . import gegenprobe as gp
 from . import kennwerte as kw
 from . import robust as rb
 from . import stillstaende as st
 from . import tabellen as tb
 from . import vertrauen as vt
+from . import zuordnung as zo
 from . import zusammensetzung as zs
 from . import haltung as ht
 from . import pruefungen as pf
@@ -144,9 +146,10 @@ def ausfuehren(quelle: Path | str, ziel: Path | str | None = None, *, halbbreite
                merkmale: list[str] | str | None = None, lerner: dict | None = None, alpha: float = ALPHA,
                ohne_ungepruefte: bool = False, bootstrap: int = 1000, seed: int = 0,
                fortschritt: Callable[[str], None] | None = None,
-               w: Woerterbuch | None = None) -> dict:
+               w: Woerterbuch | None = None, zuordnung: dict[str, str] | None = None) -> dict:
     """Alles rechnen; mit ziel auch das Paket schreiben. Gibt den Bericht zurueck. fortschritt(schritt) meldet den
-    Beginn jedes Schritts aus SCHRITTE (die Seite faerbt danach die Knoten)."""
+    Beginn jedes Schritts aus SCHRITTE (die Seite faerbt danach die Knoten). zuordnung: Einheit des Laengsschnitts →
+    Klasse der Bohrungen (ML33); sie gilt ueberall, wo beide verglichen werden."""
     melden = fortschritt or (lambda _schritt: None)
     w = w or standard()
     melden("paket")
@@ -162,6 +165,14 @@ def ausfuehren(quelle: Path | str, ziel: Path | str | None = None, *, halbbreite
         rq2 = next(a for a in lage["empfehlung"]["ablaeufe"] if a["id"] == "rq2_lobo")
         raise pk.PaketFehler("mit diesen Daten keine Klassifikation (RQ2): " + "; ".join(rq2["gruende"])
                              + ". Fehlt: " + "; ".join(rq2["fehlt"]) + ". Datenlage: python -m groundml analyse")
+    # Laengsschnitt in den Klassen der Bohrungen (ML33): nur fuer den Vergleich; ringtab behaelt die gezeichneten Einheiten
+    zuordnung = zo.pruefen(zuordnung) if zuordnung else {}
+    fremd = zo.unbenutzt(ringtab, zuordnung)
+    if fremd:
+        raise zo.ZuordnungFehler("Zuordnung: der Längsschnitt des Pakets kennt nicht: " + ", ".join(fremd))
+    ringtab_k = zo.ringe(ringtab, zuordnung) if zuordnung else ringtab
+    fenster = zo.fenster(fenster, ringtab, zuordnung) if zuordnung else fenster
+    ohne_klasse = zo.ohne_klasse(ringtab_k, fenster)
     melden("referenz")
     ref = tb.referenz(fenster, w, halbbreite=halbbreite, merkmale=merkmale, herkunft=paket.herkunft("ground-model"),
                       ohne_ungepruefte=ohne_ungepruefte)
@@ -185,13 +196,22 @@ def ausfuehren(quelle: Path | str, ziel: Path | str | None = None, *, halbbreite
                    "anwendbarkeit": "DI ≤ 95-%-Quantil der Fenster, Merkmale nach Permutationswichtigkeit gewichtet",
                    "band": f"P{round(bd.QUANTILE[0] * 100)}–P{round(bd.QUANTILE[1] * 100)} je Klasse, konform "
                            f"ausgeglichen; Lauf ab k = {bd.K} Ringen, Belege ±{bd.FENSTER_RINGE} Ringe",
+                   "gegenprobe": f"Anteil außerhalb gegen {1 - bd.SOLL:.0%} (Bootstrap über Blöcke von {gp.BLOCK} Ringen); "
+                                 f"erklärter Anteil gegen im Kreis verschobene Belege, p < {gp.P_GRENZE:g} je Regel; "
+                                 f"Regel am Rand: Beleg ab {gp.LANG_MIN:g} min oder Stufe an Beginn oder Ende",
                    "kennwerte": "Cliff's delta mit Bootstrap über Fenster; PELT, kleinster Abschnitt "
                                 f"{kw.MIN_ABSCHNITT} Ringe, Strafe {kw.STRAFE:g}·σ²·ln n",
                    "stillstaende": f"nahe = < {st.FENSTER} Ringe zum Übergang (Empfindlichkeit {st.FENSTER_EMPFINDLICHKEIT}); "
                                    f"Test ab {dl.MIN_EREIGNISSE_TEST} Ringen einer Art, sonst beschreibend"},
         "kennwerte": kennwerte,
         "datenlage": lage,
+        "zuordnung": {"einheiten": zuordnung, "ohne_klasse": ohne_klasse},
     }
+    if ohne_klasse:
+        bericht["hinweise"].append(
+            f"{sum(ohne_klasse.values())} von {len(ringtab)} Ringen liegen in Einheiten des Längsschnitts, die an keiner "
+            f"Bohrung so heißen ({', '.join(f'{k}: {v}' for k, v in ohne_klasse.items())}): das Band prüft sie nicht; "
+            "heißt derselbe Boden an den Bohrungen anders, --zuordnung angeben")
     bericht["baseline_ohne_klasse"] = {e.name: e.ohne_klasse for e in bew.ergebnisse if e.ohne_klasse}
     bericht["lobo"] = lobo_je_fenster(ref.tabelle, bew)
     # Angaben neben dem Ergebnis (ML30); sie aendern weder die Wahl noch die Huerde
@@ -211,12 +231,12 @@ def ausfuehren(quelle: Path | str, ziel: Path | str | None = None, *, halbbreite
     bericht["robustheit"] = robust
     bericht["hinweise"].extend(robust.pop("hinweise", []))
     melden("vorhersage")
-    ring_tab = tb.ringe(ringtab, ref.tabelle, w)
+    ring_tab = tb.ringe(ringtab_k, ref.tabelle, w)
     vorhersage = pd.DataFrame({"ring": ringtab["ring"].to_numpy()})
     for c in ("station_schneidrad", "naechste_bohrung", "abstand_bohrung", "fenster_id"):
         if c in ringtab.columns:
             vorhersage[c] = ringtab[c].to_numpy()
-    vorhersage["laengsschnitt_einheit"] = ringtab[tb.KLASSE].to_numpy() if tb.KLASSE in ringtab.columns else None
+    vorhersage["laengsschnitt_einheit"] = ringtab_k[tb.KLASSE].to_numpy() if tb.KLASSE in ringtab_k.columns else None
     abstand = (pd.to_numeric(vorhersage["abstand_bohrung"], errors="coerce").to_numpy()
                if "abstand_bohrung" in vorhersage.columns else np.full(len(vorhersage), np.nan))
     if bew.gewaehlt is not None:
@@ -260,7 +280,7 @@ def ausfuehren(quelle: Path | str, ziel: Path | str | None = None, *, halbbreite
         vorhersage["vorhersage"] = None
         bericht["hinweise"].append("keine Vorhersage je Ring: kein Modell schlägt die Hürde")
     melden("band")
-    band, spalten = _band(ringtab, fenster, ref, paket, halbbreite=halbbreite)
+    band, spalten = _band(ringtab_k, fenster, ref, paket, halbbreite=halbbreite)
     bericht["band"] = band
     for c, werte in spalten.items():
         vorhersage[c] = werte
@@ -293,7 +313,7 @@ def ausfuehren(quelle: Path | str, ziel: Path | str | None = None, *, halbbreite
                 vorhersage[c] = anteile[c].to_numpy()
             vorhersage["zusammensetzung_klasse"] = [None if o else k for o, k in zip(
                 ohne, zs.klasse_aus(np.nan_to_num(anteile.to_numpy()), zus["einheiten"]))]
-            zus["nach_abstand"] = zs.mit_laengsschnitt(anteile, ringtab, abstand, vt.BAENDER)
+            zus["nach_abstand"] = zs.mit_laengsschnitt(anteile, ringtab_k, abstand, vt.BAENDER)
         else:
             bericht["hinweise"].append("keine Zusammensetzung je Ring: kein Modell schlägt die Baseline")
         bericht["zusammensetzung"] = zus
