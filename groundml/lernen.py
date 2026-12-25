@@ -184,7 +184,7 @@ def ausfuehren(quelle: Path | str, ziel: Path | str | None = None, *, halbbreite
     kennwerte = {"effektstaerken": kw.effektstaerken(fenster_ref, merkmal_namen, tb.KLASSE,
                                                      bootstrap=min(bootstrap, 500), seed=seed)}
     if stuetzkraft["moeglich"]:                 # Kraft und FPI roh neben ohne Stuetzkraft (ML36): was nur der Druck ist
-        stuetzkraft["vergleich"] = sk.vergleich(fenster_ref, tb.KLASSE, kw.effektstaerken,
+        stuetzkraft["vergleich"] = sk.vergleich(ringtab, fenster_ref, tb.KLASSE, kw.effektstaerken,
                                                 bootstrap=min(bootstrap, 500), seed=seed)
     kennwerte["stuetzkraft"] = stuetzkraft
     melden("bewertung")

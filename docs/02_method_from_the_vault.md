@@ -409,10 +409,14 @@ Then the raw FPI stays a feature with a hint. P00 is such a case: its TPI and SE
 
 `kennwerte.stuetzkraft.vergleich` holds Cliff's δ per pair of classes raw and corrected: *gleich* (separates in the same
 direction), *nur roh* (the separation was the support pressure), *nur ohne Stützkraft*, *dreht* (the sign turns round),
-*keine Trennung*.
+*keine Trennung*. The rest is the small difference of two large numbers, so a few percent in the pressure (crown or axis)
+or in the area (shield or excavation) leave a part of the depth in it or take out too much. Each finding is therefore
+repeated with 10 % less and 10 % more support force (`SPIEL`); it is `fest` only if the direction stays the same, otherwise
+the page writes *unsicher*. **A sign that turns round is no evidence for the ground unless it is `fest`.** This was added on
+2026-12-25 after a first run on a real drive, where a sign depended on it; it changes no feature, choice or prediction.
 
-Limits: the rest still contains shield friction and the pull of the back-up. The pressure at the crown is lower than at
-the axis, which shifts the rest at all rings by nearly the same amount. The calculation uses ring medians; a value per
+Limits: the rest still contains shield friction and the pull of the back-up, and it can still follow the depth in either
+direction: compare it with the support pressure before reading it as ground. The calculation uses ring medians; a value per
 record would belong into GroundTunnel and the Data Dictionary (until then the dictionary entries `fpi` and
 `vorschubkraft` with the instance `ohne_stuetzkraft` carry the columns). The evaluation `ohne_stuetzdruck` (§14) leaves
 out the pressure column; only with the corrected FPI is the support pressure really gone from the features.

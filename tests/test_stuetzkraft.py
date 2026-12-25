@@ -70,14 +70,16 @@ def test_nur_der_druck_unterscheidet_die_klassen():
         r, f = _ringe(n * je, druck=druck, rest=rest, pen=pen), _fenster(je, klassen)
         for c in (sk.KRAFT, sk.FPI):                                # wie im Paket: die rohen Werte stehen schon da
             f[c] = sk._im_fenster(r, f, c)
-        _, f, info = sk.ergaenzen(r, f)
-        z = {z["groesse"]: z for z in sk.vergleich(f, tb.KLASSE, kw.effektstaerken, bootstrap=200, seed=0)}
+        r, f, info = sk.ergaenzen(r, f)
+        z = {z["groesse"]: z for z in sk.vergleich(r, f, tb.KLASSE, kw.effektstaerken, bootstrap=200, seed=0)}
         assert info["moeglich"] and set(z) == {sk.KRAFT, sk.FPI}
         return z
     gleich = befund(rng.normal(3000, 300, n * je))
-    assert all(z["roh"]["delta"] == -1 and z["befund"] == "nur roh" for z in gleich.values()), gleich
+    assert all(z["roh"]["delta"] == -1 and z["befund"] == "nur roh" and not z["fest"] for z in gleich.values()), gleich
     leichter = befund(np.where(tief, 1500.0, 4000.0) + rng.normal(0, 100, n * je))
-    assert all(z["roh"]["delta"] == -1 and z["ohne"]["delta"] == 1 and z["befund"] == "dreht" for z in leichter.values())
+    assert all(z["roh"]["delta"] == -1 and z["ohne"]["delta"] == 1 and z["befund"] == "dreht" and z["fest"] for z in leichter.values())
+    knapp = befund(np.where(tief, 2500.0, 3000.0) + rng.normal(0, 50, n * je))      # weniger als 10 % der Stuetzkraft (750 kN)
+    assert all(z["befund"] == "dreht" and not z["fest"] for z in knapp.values()), knapp
 
 
 @pytest.mark.parametrize("aendern, grund", [

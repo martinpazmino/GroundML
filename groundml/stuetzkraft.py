@@ -13,8 +13,10 @@ vor allem die Tiefe, nicht den Widerstand des Bodens. Aussagen ueber den Boden n
 - Geht es nicht (Spalte fehlt, Flaeche nicht eindeutig, Stuetzkraft groesser als die Vorschubkraft), bleibt der rohe FPI
   und der Bericht nennt den Grund. Nichts wird geschaetzt.
 
-Grenzen: Der Rest enthaelt noch Schildreibung und Nachlaeuferzug. Der Druck an der Firste ist kleiner als der in der
-Achse; das verschiebt den Rest an allen Ringen fast gleich. Ein Rest ≤ 0 bleibt stehen und wird gezaehlt.
+Grenzen: Der Rest enthaelt noch Schildreibung und Nachlaeuferzug. Er ist die kleine Differenz zweier grosser Zahlen: wenige
+Prozent Fehler in Druck oder Flaeche (Firste oder Achse, Ausbruch oder Schild) lassen einen Teil der Tiefe stehen oder
+ziehen zu viel ab. Ein Befund je Klassenpaar gilt deshalb nur als fest, wenn er auch mit SPIEL weniger und mehr
+Stuetzkraft derselbe bleibt. Ein Rest ≤ 0 bleibt stehen und wird gezaehlt.
 """
 from __future__ import annotations
 
@@ -33,6 +35,8 @@ KN_JE_BAR_M2 = 100.0
 # vor dem ersten Lauf festgelegt (docs/02 §5)
 FLAECHE_TOLERANZ, MIN_ANTEIL = 0.01, 0.95       # A gleich auf 1 % an ≥ 95 % der Ringe; Rest > 0 an ≥ 95 % der Ringe
 DURCHMESSER = (1.0, 20.0)                       # m, Bereich des Ausbruchdurchmessers im Woerterbuch
+# nach dem ersten Lauf auf einem echten Vortrieb ergaenzt (docs/02 §15): Druck an Firste oder Achse, Schild oder Ausbruch
+SPIEL = 0.10
 
 
 def _zahlen(d: pd.DataFrame, spalte: str) -> pd.Series:
@@ -125,10 +129,25 @@ def tabellen(paket) -> tuple[pd.DataFrame | None, pd.DataFrame | None, dict]:
     return fenster, ringe, info
 
 
-def vergleich(fenster: pd.DataFrame, klasse: str, effektstaerken, **kw) -> list[dict]:
-    """Je Groesse und Klassenpaar Cliff's delta roh und ohne Stuetzkraft: was davon nur der Stuetzdruck ist (RQ1)."""
-    e = {m["merkmal"]: m["paare"] for m in
-         effektstaerken(fenster, [c for paar in PAARE for c in paar if c in fenster.columns], klasse, **kw)["merkmale"]}
+def _richtung(p: dict | None) -> int | None:
+    """+1 oder −1, wo das Intervall die Null ausschliesst, sonst 0; None ohne Wert."""
+    return None if p is None else 0 if p["lo"] <= 0 <= p["hi"] else int(np.sign(p["delta"]))
+
+
+def vergleich(ringe: pd.DataFrame, fenster: pd.DataFrame, klasse: str, effektstaerken, **kw) -> list[dict]:
+    """Je Groesse und Klassenpaar Cliff's delta roh und ohne Stuetzkraft: was davon nur der Stuetzdruck ist (RQ1).
+    ``fest``: die Richtung ohne Stuetzkraft bleibt dieselbe, wenn SPIEL weniger oder mehr abgezogen wird."""
+    def paare(f: pd.DataFrame) -> dict:
+        spalten = [c for paar in PAARE for c in paar if c in f.columns]
+        return {m["merkmal"]: m["paare"] for m in effektstaerken(f, spalten, klasse, **kw)["merkmale"]}
+
+    e, andere = paare(fenster), []
+    kraft, pen = _zahlen(ringe, KRAFT), _zahlen(ringe, PENETRATION)
+    for faktor in (1 - SPIEL, 1 + SPIEL):
+        rest = kraft - faktor * (kraft - _zahlen(ringe, KRAFT_OHNE))
+        r = ringe.assign(**{KRAFT_OHNE: rest, FPI_OHNE: rest / pen.where(pen > 0)})
+        f = fenster.assign(**{c: _im_fenster(r, fenster, c) for c in (KRAFT_OHNE, FPI_OHNE)})
+        andere.append({(g, p["klasse_a"], p["klasse_b"]): p for g, liste in paare(f).items() for p in liste})
     zeilen = []
     for roh, ohne in PAARE:
         rechts = {(p["klasse_a"], p["klasse_b"]): p for p in e.get(ohne, [])}
@@ -136,11 +155,12 @@ def vergleich(fenster: pd.DataFrame, klasse: str, effektstaerken, **kw) -> list[
             o = rechts.get((r["klasse_a"], r["klasse_b"]))
             if o is None:
                 continue
-            sr, so = (0 if x["lo"] <= 0 <= x["hi"] else int(np.sign(x["delta"])) for x in (r, o))
+            sr, so = _richtung(r), _richtung(o)
             zeilen.append({"groesse": roh, "klasse_a": r["klasse_a"], "klasse_b": r["klasse_b"],
                            "roh": {k: r[k] for k in ("delta", "lo", "hi")}, "ohne": {k: o[k] for k in ("delta", "lo", "hi")},
                            "befund": "dreht" if sr * so < 0 else "gleich" if sr and sr == so else
-                                     "nur roh" if sr else "nur ohne Stützkraft" if so else "keine Trennung"})
+                                     "nur roh" if sr else "nur ohne Stützkraft" if so else "keine Trennung",
+                           "fest": all(_richtung(x.get((ohne, r["klasse_a"], r["klasse_b"]))) == so for x in andere)})
     return zeilen
 
 
@@ -154,7 +174,8 @@ def text(info: dict) -> list[str]:
     if v:
         n = {b: sum(z["befund"] == b for z in v) for b in ("dreht", "nur roh", "gleich", "nur ohne Stützkraft")}
         zeilen.append(f"FPI über {len(v)} Klassenpaare, roh gegen ohne Stützkraft: {n['gleich']} trennen gleich, "
-                      f"{n['nur roh']} nur roh, {n['nur ohne Stützkraft']} nur ohne, {n['dreht']} mit umgekehrtem Vorzeichen")
+                      f"{n['nur roh']} nur roh, {n['nur ohne Stützkraft']} nur ohne, {n['dreht']} mit umgekehrtem Vorzeichen; "
+                      f"{sum(not z['fest'] for z in v)} davon nicht fest (anders bei ±{SPIEL:.0%} Stützkraft)")
     return zeilen
 
 

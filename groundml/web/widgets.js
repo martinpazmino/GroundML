@@ -76,11 +76,11 @@ function stuetzkraftTeil(haupt, s) {
   if (!s) return;                                   // Lauf vor dieser Fassung
   haupt.append(el("h3", { text: "Was an der Vorschubkraft ist nur Stützdruck?" }));
   if (!s.moeglich) { haupt.append(el("p", { klasse: "hinweis", text: satz(`Stützkraft nicht abgezogen: ${s.grund}. Vorschubkraft und FPI zeigen dann auch die Tiefe, nicht nur den Boden.`) })); return; }
-  haupt.append(el("p", { klasse: "klein", text: `Stützdruck × Fläche der Ortsbrust (${zahl(s.flaeche_m2, 1)} m²) macht im Median ${prozent(s.anteil)} der Vorschubkraft aus (P5–P95: ${prozent(s.anteil_p5)} bis ${prozent(s.anteil_p95)}). Aussagen über den Boden nutzen nur, was übrig bleibt.` }));
+  haupt.append(el("p", { klasse: "klein", text: `Stützdruck × Fläche der Ortsbrust (${zahl(s.flaeche_m2, 1)} m²) macht im Median ${prozent(s.anteil)} der Vorschubkraft aus (P5–P95: ${prozent(s.anteil_p5)} bis ${prozent(s.anteil_p95)}). Aussagen über den Boden nutzen nur, was übrig bleibt. „Unsicher“ heißt: 10 % mehr oder weniger Stützkraft ändern den Befund.` }));
   const w = (x) => `${signiert(x.delta)} [${signiert(x.lo)}; ${signiert(x.hi)}]`;
   haupt.append(tabelle(["Größe", "Klassenpaar", "trennt", "δ roh", "δ ohne Stützkraft"],
     (s.vergleich || []).map((z) => [z.groesse === "fpi_median" ? "FPI" : "Kraft", `${z.klasse_a} – ${z.klasse_b}`,
-      { gleich: "roh und ohne", dreht: "Vorzeichen dreht", "keine Trennung": "nicht" }[z.befund] || z.befund, w(z.roh), w(z.ohne)])));
+      ({ gleich: "roh und ohne", dreht: "Vorzeichen dreht", "keine Trennung": "nicht" }[z.befund] || z.befund) + (z.fest === false ? " (unsicher)" : ""), w(z.roh), w(z.ohne)])));
 }
 function groesseZelle(spalte) { return el("span", {}, groesseName(spalte), " ", el("code", { klasse: "leise", text: spalte }), karteKnopf(karteZuSpalte(spalte))); }
 function kachel(wert, titel, unter) {
