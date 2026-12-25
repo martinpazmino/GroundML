@@ -52,5 +52,6 @@ baseline takes its neighbours from all Bohrungen since GT47b, 0.50 → 0.56; cho
 
 **The result is pinned**: `tests/referenz_beispiel.json` holds the choice, the figures of every model, the predictions and
 the classes of the deviation check. A change of the page, a text or an export must leave it as it is. When a change of the
-method is wanted, it needs a decision in [05](05_decisions.md) first; then `python tests/test_beispiel.py` writes the file
-again.
+method is wanted, it needs a decision in [05](05_decisions.md) first; then `python -m tests.test_beispiel` writes the file
+again. Last time 2026-12-25 (ML36, FPI without the support force): one of 900 rings gets another class, outside the area
+of applicability; choice, figures and deviation check are unchanged.

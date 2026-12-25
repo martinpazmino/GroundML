@@ -74,7 +74,8 @@ topic *Observation, Interpretation, Prediction*; H11.
 ## 2 Roles and leakage
 
 - A feature is a number with the dictionary role `antwort` (response) or `sollwert` (set-point); by default the
-  normalised indices TPI, FPI, SE_rot, the penetration and the support pressure as a covariate (D5.1, D5.2, D7.2).
+  normalised indices TPI, FPI (without the support force where possible, §15), SE_rot, the penetration and the support
+  pressure as a covariate (D5.1, D5.2, D7.2).
 - **Never a set-point in the narrow sense as a feature** (dictionary 0.6, `soll_ist = soll`: `vortriebsgeschwindigkeit_soll`,
   `schneidraddrehzahl_soll`, `stuetzdruck_soll`): it is the operator's choice, not the ground. Set-points and the actual
   values of the control variables (role `sollwert`) are the covariates of the normalised band (§6, H06; ML22).
@@ -355,11 +356,11 @@ The supervisors asked for at most six or seven clearly visible parameters instea
 | cutterhead speed (`schneidraddrehzahl`) | operator control | as above; it is divided out in the penetration |
 | penetration (mm/rev) | ground response | advance rate per revolution, the operator's speed choice divided out |
 | torque → TPI, SE_rot | ground response | torque per penetration and rotational specific energy, normalised by the operator's control |
-| thrust → FPI | ground response | thrust per penetration |
+| thrust → FPI | ground response | thrust per penetration, without the force of the support pressure (§15) |
 | crown support pressure, normalised by smin | set point and response | the pressure the planners set (min/max) and how it was kept; the holding (§12) |
 | clogging indicator | ground response | only where the machine records it (data to come) |
 
-The features of the reference stay `STANDARD_MERKMALE` (TPI, FPI, SE_rot, penetration, crown pressure); the other
+The features of the reference stay `STANDARD_MERKMALE` (TPI, FPI without the support force where possible (§15), SE_rot, penetration, support pressure); the other
 quantities are reported, not learned. Advance rate and cutterhead speed are operator controls, not set points.
 
 ## 14 Beside the result: how far it can be trusted (ML30)
@@ -384,6 +385,37 @@ With few windows even a model without an error can stay indistinguishable from a
 **Rings without measurements** (ML30): the learners replace a missing feature by its mean, so a ring without data
 looked like a typical one and got a class inside the area of applicability. Now a ring with a missing feature is not
 applicable, and a ring without any gets no class, no set and no shares (`merkmale_fehlen` in the table per ring).
+
+## 15 Thrust without the support force (ML36)
+
+`stuetzkraft.py`. Decided on 2026-12-25 (vault, Decision Log): **statements about the ground use thrust and FPI without
+the force of the support pressure; the raw values stand beside them.**
+
+In a slurry or EPB shield the thrust balances the support pressure on the face before it does anything to the ground:
+F = p·A + rest. The support pressure follows the depth and the Längsschnitt, so a class that lies deeper shows a higher
+raw thrust and a higher raw FPI even when its resistance is the same or lower.
+
+| Quantity | Rule |
+|---|---|
+| `vorschubkraft_median[ohne_stuetzkraft]` | F − p·A |
+| `fpi_median[ohne_stuetzkraft]` | (F − p·A) / penetration; replaces the raw FPI in the default features |
+| p | `stuetzdruck_firste_median`, otherwise `stuetzdruck_median`, otherwise the mean of its single sensors |
+| A | not in the package; follows from SE_rot = 2π·T/(A·penetration), so A = 2π·TPI/SE_rot; used only if it is the same within 1 % at ≥ 95 % of the rings and the diameter lies in 1–20 m |
+| window | median of its valid rings, as GroundTunnel does for every other Kennzahl (a test compares the two) |
+
+**Nothing is subtracted, and the reason is named**, when the support pressure, TPI or SE_rot is missing, when no single
+area follows, or when the support force exceeds the thrust at more than 5 % of the rings (unit or sensor does not fit).
+Then the raw FPI stays a feature with a hint. P00 is such a case: its TPI and SE_rot are invented independently.
+
+`kennwerte.stuetzkraft.vergleich` holds Cliff's δ per pair of classes raw and corrected: *gleich* (separates in the same
+direction), *nur roh* (the separation was the support pressure), *nur ohne Stützkraft*, *dreht* (the sign turns round),
+*keine Trennung*.
+
+Limits: the rest still contains shield friction and the pull of the back-up. The pressure at the crown is lower than at
+the axis, which shifts the rest at all rings by nearly the same amount. The calculation uses ring medians; a value per
+record would belong into GroundTunnel and the Data Dictionary (until then the dictionary entries `fpi` and
+`vorschubkraft` with the instance `ohne_stuetzkraft` carry the columns). The evaluation `ohne_stuetzdruck` (§14) leaves
+out the pressure column; only with the corrected FPI is the support pressure really gone from the features.
 
 ## Sources (vault literature notes)
 

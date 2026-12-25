@@ -78,7 +78,7 @@ def test_lauf_bringt_jede_ursache_an_ihren_platz(bericht):
 
 def test_ergebnis_ist_das_festgehaltene(bericht):
     """Eine Aenderung an Seite, Texten oder Ausgabe darf das Ergebnis nicht aendern (docs/07, Keeping it current). Ist die Aenderung
-    gewollt: Entscheidung in docs/05, dann `python tests/test_beispiel.py` schreibt die Datei neu."""
+    gewollt: Entscheidung in docs/05, dann `python -m tests.test_beispiel` schreibt die Datei neu."""
     b, ziel = bericht
     neu = json.loads(json.dumps(ergebnis(b, pd.read_parquet(ziel / "vorhersage.parquet"))))
     alt = json.loads(REFERENZ.read_text(encoding="utf-8"))

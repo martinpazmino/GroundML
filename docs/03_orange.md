@@ -39,7 +39,8 @@ An Orange table has attributes (features), a class and meta columns. GroundML ta
 | everything else (kontext, qualitaet, prognose, interpretation) | meta | `laengsschnitt_einheit`, `abstand_bohrung` |
 | not in the dictionary, or a Größe of another Thema | meta, with a hint; refused when asked for as a feature | `pressendruck_median` in `bohrungsfenster` |
 
-Default features: `tpi_median`, `fpi_median`, `se_rot_median`, `penetration_median`, `stuetzdruck_median`. Each
+Default features: `tpi_median`, `fpi_median[ohne_stuetzkraft]` (the raw `fpi_median` where the support force cannot be
+subtracted, [02 §15](02_method_from_the_vault.md)), `se_rot_median`, `penetration_median`, `stuetzdruck_median`. Each
 variable carries its dictionary entry in `var.attributes` (`groesse`, `klasse`, `rolle`, `einheit`, `kennzahl`,
 `instanz`), so a later widget still knows what a column is. The reference table carries the list of all Bohrungen
 (also the excluded ones) in `Table.attributes["groundml_bohrungen"]` for the fair section baseline.

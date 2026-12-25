@@ -83,7 +83,8 @@ def main(argv: list[str] | None = None) -> int:
         if p.befunde:
             print("✗ " + "\n✗ ".join(p.befunde))
             return 1
-        fenster = p.tabelle("bohrungsfenster")
+        from .stuetzkraft import tabellen as mit_stuetzkraft
+        fenster = mit_stuetzkraft(p)[0]
         if fenster is None:
             print("✗ das Paket hat keine Bohrungsfenster")
             return 1
@@ -165,6 +166,9 @@ def _ausgabe(b: dict) -> None:
         print("  ohne Stützdruck: " + ", ".join(f"{z['modell'].split(' (')[0]} {z['balanced_accuracy']:.2f}"
                                                for z in o["bewertung"] if not z["baseline"])
               + f"; gewählt: {o['gewaehlt'] or 'keins'}")
+    from .stuetzkraft import text as stuetzkraft_text
+    for zeile in stuetzkraft_text(b["kennwerte"]["stuetzkraft"]):
+        print(f"  {zeile}")
     if "konform" in b:
         k = b["konform"]
         print(f"  konforme Mengen: Soll {k['soll']:.0%}, LOBO-Abdeckung {k['abdeckung']:.0%}, "

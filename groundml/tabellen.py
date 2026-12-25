@@ -21,6 +21,7 @@ import numpy as np
 import pandas as pd
 from Orange.data import ContinuousVariable, DiscreteVariable, Domain, StringVariable, Table
 
+from . import stuetzkraft as sk
 from .woerterbuch import Woerterbuch, standard
 
 MERKMAL_ROLLEN = {"antwort", "sollwert"}
@@ -33,11 +34,18 @@ DISKRETE_METAS = {GRUPPE, BASELINE, INTERPOLATION, "naechste_bohrung", "geo_quel
                   "bohrung_geprueft"}
 # Normierte Kennzahlen (Vault: Procedure Plan D5.1, D7.2: 3–5 Indizes) und der Stuetzdruck als Kovariate (D5.2)
 STANDARD_MERKMALE = ("tpi_median", "fpi_median", "se_rot_median", "penetration_median", "stuetzdruck_median")
+# Vorschubkraft und FPI ohne die Kraft des Stuetzdrucks treten an die Stelle der rohen, sobald es sie gibt (ML36)
 HALBBREITE = 5.0                                        # primaeres Fenster ±5 m (D4.1)
 
 
 class LeckageFehler(ValueError):
     """Eine Spalte wuerde als Merkmal oder Klasse Information hineinbringen, die sie nicht haben darf."""
+
+
+def standard_merkmale(spalten) -> list[str]:
+    """Die Standardmerkmale, die es gibt; statt des rohen FPI der ohne Stuetzkraft, wenn er da ist (docs/02 §15)."""
+    da = set(spalten)
+    return [c for m in STANDARD_MERKMALE if (c := sk.FPI_OHNE if m == sk.FPI and sk.FPI_OHNE in da else m) in da]
 
 
 @dataclass
@@ -60,7 +68,7 @@ def rollen(df: pd.DataFrame, thema: str, w: Woerterbuch | None = None, *, klasse
                 and pd.api.types.is_numeric_dtype(df[c])):
             zulaessig.append(c)
     if merkmale is None:
-        gewaehlt = [c for c in STANDARD_MERKMALE if c in zulaessig]
+        gewaehlt = standard_merkmale(zulaessig)
     elif merkmale == "alle":
         gewaehlt = zulaessig
     else:
@@ -104,7 +112,7 @@ def spalten_rollen(df: pd.DataFrame, thema: str, w: Woerterbuch | None = None, *
     """Jede Spalte mit ihrer Groesse und warum sie Merkmal sein darf oder nicht (fuer die Auswahl der Merkmale in der
     Seite; dieselben Regeln wie rollen)."""
     w = w or standard()
-    zeilen = []
+    zeilen, normal = [], standard_merkmale(df.columns)
     for c in df.columns:
         g, zusatz, instanz = w.spalte(c)
         zahl = pd.api.types.is_numeric_dtype(df[c])
@@ -126,10 +134,10 @@ def spalten_rollen(df: pd.DataFrame, thema: str, w: Woerterbuch | None = None, *
             grund = "keine Zahl"
         else:
             grund = None
-        zeilen.append({"spalte": c, "groesse": g.id if g else None, "name": g.name if g else None,
+        zeilen.append({"spalte": c, "groesse": g.id if g else None, "name": sk.NAMEN.get(c, g.name) if g else None,
                        "einheit": g.einheit if g else None, "rolle": g.rolle if g else None,
                        "klasse": g.klasse_in(thema) if g else None, "kennzahl": zusatz, "instanz": instanz,
-                       "merkmal": grund is None, "standard": c in STANDARD_MERKMALE, "grund": grund})
+                       "merkmal": grund is None, "standard": c in normal, "grund": grund})
     return zeilen
 
 

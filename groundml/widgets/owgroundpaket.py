@@ -8,6 +8,7 @@ from Orange.widgets.settings import Setting
 from Orange.widgets.widget import Msg, Output, OWWidget
 
 from groundml import paket as pk
+from groundml import stuetzkraft as sk
 from groundml import tabellen as tb
 
 HALBBREITEN = (2.0, 5.0, 10.0)
@@ -77,7 +78,7 @@ class OWGroundPaket(OWWidget):
             paket = pk.lesen(self.pfad)
             if not paket.gueltig:
                 raise pk.PaketFehler("; ".join(paket.befunde))
-            fenster, ringtab = paket.tabelle("bohrungsfenster"), paket.tabelle("ringtabelle")
+            fenster, ringtab, _ = sk.tabellen(paket)
             if fenster is None or ringtab is None:
                 raise pk.PaketFehler("kein Paket von GroundTunnel (bohrungsfenster und ringtabelle fehlen)")
             ref = tb.referenz(fenster, halbbreite=HALBBREITEN[self.halbbreite_index],

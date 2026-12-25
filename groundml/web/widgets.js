@@ -71,6 +71,17 @@ function tabelle(kopf, zeilen, { zahlen = [] } = {}) {
     el("tbody", {}, zeilen.map((z) => el("tr", { klasse: z.klasse || "" }, (z.zellen || z).map((c, i) =>
       el("td", { klasse: zahlen.includes(i) ? "z" : String(c).length > 70 ? "lang" : "" }, c instanceof Node ? c : String(c ?? "–"))))))));
 }
+/* Vorschubkraft und FPI roh neben ohne Stützkraft: was davon nur der Druck, also die Tiefe ist */
+function stuetzkraftTeil(haupt, s) {
+  if (!s) return;                                   // Lauf vor dieser Fassung
+  haupt.append(el("h3", { text: "Was an der Vorschubkraft ist nur Stützdruck?" }));
+  if (!s.moeglich) { haupt.append(el("p", { klasse: "hinweis", text: satz(`Stützkraft nicht abgezogen: ${s.grund}. Vorschubkraft und FPI zeigen dann auch die Tiefe, nicht nur den Boden.`) })); return; }
+  haupt.append(el("p", { klasse: "klein", text: `Stützdruck × Fläche der Ortsbrust (${zahl(s.flaeche_m2, 1)} m²) macht im Median ${prozent(s.anteil)} der Vorschubkraft aus (P5–P95: ${prozent(s.anteil_p5)} bis ${prozent(s.anteil_p95)}). Aussagen über den Boden nutzen nur, was übrig bleibt.` }));
+  const w = (x) => `${signiert(x.delta)} [${signiert(x.lo)}; ${signiert(x.hi)}]`;
+  haupt.append(tabelle(["Größe", "Klassenpaar", "trennt", "δ roh", "δ ohne Stützkraft"],
+    (s.vergleich || []).map((z) => [z.groesse === "fpi_median" ? "FPI" : "Kraft", `${z.klasse_a} – ${z.klasse_b}`,
+      { gleich: "roh und ohne", dreht: "Vorzeichen dreht", "keine Trennung": "nicht" }[z.befund] || z.befund, w(z.roh), w(z.ohne)])));
+}
 function groesseZelle(spalte) { return el("span", {}, groesseName(spalte), " ", el("code", { klasse: "leise", text: spalte }), karteKnopf(karteZuSpalte(spalte))); }
 function kachel(wert, titel, unter) {
   return el("div", { klasse: "kachel" }, el("div", { klasse: "wert", text: wert }), el("div", { klasse: "titel", text: titel }),
@@ -501,6 +512,7 @@ const WIDGETS = {
       haupt.append(intervallDiagramm(haupt, m.paare.map((p) => ({ name: `${p.klasse_a} – ${p.klasse_b}`, wert: p.delta, lo: p.lo, hi: p.hi,
         art: p.lo > 0 || p.hi < 0 ? "" : "baseline", titel: "Cliff's delta", notiz: `n = ${p.n_a} und ${p.n_b} Fenster` })),
         { min: -1, max: 1, referenz: 0, referenzText: "0 = keine Trennung", besser: "δ > 0: die erste Klasse hat größere Werte. Hohl: das Intervall schließt 0 ein (bei wenigen Fenstern je Klasse häufig)." }));
+      stuetzkraftTeil(haupt, b.kennwerte.stuetzkraft);
       const w = b.kennwerte.wechselpunkte;
       haupt.append(el("h3", { text: "Wo ändert sich die Antwort? Wechselpunkte und die Grenzen des Längsschnitts" }));
       if (!w) { haupt.append(leer("Keine Wechselpunkte: zu wenige Ringe oder keine Einheit des Längsschnitts.")); return; }

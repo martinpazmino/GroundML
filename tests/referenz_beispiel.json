@@ -32,11 +32,11 @@
  },
  "vorhersage": {
   "ringe": {
-   "Baenderton": 187,
+   "Baenderton": 188,
    "Geschiebemergel": 255,
-   "Sand": 458
+   "Sand": 457
   },
-  "sha256": "58915d3da05f8400c02c007782648a4e70dbb2a537fa06969e401dd8857ccb81"
+  "sha256": "5b9846b493af31d45fd83ecc2278a9e988b6312a416e99d6c3ee6e98c93098e3"
  },
  "anwendbar": 630,
  "abdeckung": 1.0,
