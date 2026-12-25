@@ -27,6 +27,7 @@ from . import gegenprobe as gp
 from . import kennwerte as kw
 from . import robust as rb
 from . import stillstaende as st
+from . import stuetzkraft as sk
 from . import tabellen as tb
 from . import vertrauen as vt
 from . import zuordnung as zo
@@ -156,7 +157,7 @@ def ausfuehren(quelle: Path | str, ziel: Path | str | None = None, *, halbbreite
     paket = pk.lesen(quelle, w)
     if not paket.gueltig:
         raise pk.PaketFehler("Paket ungültig: " + "; ".join(paket.befunde))
-    fenster, ringtab = paket.tabelle("bohrungsfenster"), paket.tabelle("ringtabelle")
+    fenster, ringtab, stuetzkraft = sk.tabellen(paket)
     if fenster is None or ringtab is None:
         raise pk.PaketFehler("das Paket braucht die Themen bohrungsfenster und ringtabelle (Paket von GroundTunnel)")
     melden("datenlage")                         # erster Schritt (ML23): was im Paket ist und welche Ablaeufe gehen
@@ -182,13 +183,17 @@ def ausfuehren(quelle: Path | str, ziel: Path | str | None = None, *, halbbreite
     melden("kennwerte")
     kennwerte = {"effektstaerken": kw.effektstaerken(fenster_ref, merkmal_namen, tb.KLASSE,
                                                      bootstrap=min(bootstrap, 500), seed=seed)}
+    if stuetzkraft["moeglich"]:                 # Kraft und FPI roh neben ohne Stuetzkraft (ML36): was nur der Druck ist
+        stuetzkraft["vergleich"] = sk.vergleich(ringtab, fenster_ref, tb.KLASSE, kw.effektstaerken,
+                                                bootstrap=min(bootstrap, 500), seed=seed)
+    kennwerte["stuetzkraft"] = stuetzkraft
     melden("bewertung")
     bew = bw.bewerten(ref.tabelle, lerner, bohrungen=ref.bohrungen, bootstrap=bootstrap, seed=seed)
     bericht: dict = {
         "app": "ground-ml", "version": __version__, "woerterbuch": w.kennung, "projekt": paket.manifest["project"],
         "kette": paket.kette(), "halbbreite_m": halbbreite, "merkmale": merkmal_namen,
         "klassen": bew.klassen, "fenster": len(ref.tabelle), "bohrungen": int(len(np.unique(bew.gruppen))),
-        "ausgeschlossen": ref.ausgeschlossen, "ungeprueft": ref.ungeprueft, "hinweise": ref.hinweise + bew.hinweise,
+        "ausgeschlossen": ref.ausgeschlossen, "ungeprueft": ref.ungeprueft, "hinweise": ref.hinweise + bew.hinweise + sk.hinweise(stuetzkraft, merkmal_namen),
         "bewertung": [{k: _json_wert(v) for k, v in z.items()} for z in bew.tabelle()], "gewaehlt": bew.gewaehlt,
         "regeln": {"validierung": "leave-one-borehole-out",
                    "huerde": [e.name for e in bew.ergebnisse if e.baseline and e.unabhaengig],
@@ -199,6 +204,8 @@ def ausfuehren(quelle: Path | str, ziel: Path | str | None = None, *, halbbreite
                    "gegenprobe": f"Anteil außerhalb gegen {1 - bd.SOLL:.0%} (Bootstrap über Blöcke von {gp.BLOCK} Ringen); "
                                  f"erklärter Anteil gegen im Kreis verschobene Belege, p < {gp.P_GRENZE:g} je Regel; "
                                  f"Regel am Rand: Beleg ab {gp.LANG_MIN:g} min oder Stufe an Beginn oder Ende",
+                   "stuetzkraft": "Aussagen über den Boden mit Vorschubkraft und FPI ohne Stützkraft (Stützdruck × Fläche der "
+                                  "Ortsbrust), wo das Paket beides hergibt; die rohen Werte stehen daneben",
                    "kennwerte": "Cliff's delta mit Bootstrap über Fenster; PELT, kleinster Abschnitt "
                                 f"{kw.MIN_ABSCHNITT} Ringe, Strafe {kw.STRAFE:g}·σ²·ln n",
                    "stillstaende": f"nahe = < {st.FENSTER} Ringe zum Übergang (Empfindlichkeit {st.FENSTER_EMPFINDLICHKEIT}); "

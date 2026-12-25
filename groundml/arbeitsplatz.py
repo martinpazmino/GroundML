@@ -33,6 +33,7 @@ from . import bewertung as bw
 from . import datenlage as dl
 from . import lernen
 from . import paket as pk
+from . import stuetzkraft as sk
 from . import tabellen as tb
 from .woerterbuch import Woerterbuch, standard
 
@@ -281,7 +282,7 @@ class Arbeitsplatz:
         if not p.gueltig:                               # Zahlen aus einem ungueltigen Paket zeigen hiesse, sie zu glauben
             raise ArbeitsplatzFehler("Paket ungültig: " + "; ".join(p.befunde))
         uebersicht = self.paket_uebersicht(id)
-        fenster, ringe = p.tabelle("bohrungsfenster"), p.tabelle("ringtabelle")
+        fenster, ringe, _ = sk.tabellen(p)
         if fenster is None or ringe is None:
             raise ArbeitsplatzFehler("kein Paket von GroundTunnel: es fehlen die Themen bohrungsfenster und ringtabelle")
         ref = tb.referenz(fenster, self.w, halbbreite=halbbreite, herkunft=p.herkunft("ground-model"),

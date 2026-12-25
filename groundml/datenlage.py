@@ -22,6 +22,7 @@ import numpy as np
 import pandas as pd
 
 from . import band as bd
+from . import stuetzkraft as sk
 from . import tabellen as tb
 from .woerterbuch import Woerterbuch, standard
 
@@ -74,7 +75,7 @@ def _fenster_lage(fenster: pd.DataFrame | None) -> dict:
 def analysieren(paket, w: Woerterbuch | None = None) -> dict:
     """Was im Paket ist, ohne zu lernen (nur Zaehlen und Rollen aus dem Woerterbuch)."""
     w = w or standard()
-    ringe, fenster = paket.tabelle("ringtabelle"), paket.tabelle("bohrungsfenster")
+    fenster, ringe, stuetzkraft = sk.tabellen(paket)
     berichte, ereignisse = paket.tabelle("schichtberichte"), paket.tabelle("ereignisse")
     tabellen = {f.get("thema"): f.get("rows") for f in paket.manifest.get("files", []) if f.get("thema")}
     lage: dict = {"profil": PROFIL, "projekt": paket.manifest.get("project"), "kette": paket.kette(),
@@ -100,8 +101,8 @@ def analysieren(paket, w: Woerterbuch | None = None) -> dict:
         anteile = [c for c in fenster.columns if c.startswith("ortsbrust_anteil[")]
     if ringe is not None:
         sollwerte = bd.sollwert_spalten(ringe, w)
-    lage["merkmale"] = {"zulaessig": merkmale, "standard": [m for m in tb.STANDARD_MERKMALE if m in merkmale],
-                        "sollwerte": sollwerte, "ortsbrust_anteile": anteile}
+    lage["merkmale"] = {"zulaessig": merkmale, "standard": tb.standard_merkmale(merkmale),
+                        "sollwerte": sollwerte, "ortsbrust_anteile": anteile, "stuetzkraft": stuetzkraft}
     still = [c for c in (ringe.columns if ringe is not None else []) if c.split("[")[0] in STILLSTAND]
     deckung = None
     if ringe is not None and any(c in ringe for c in DECKUNG):
@@ -274,6 +275,8 @@ def empfehlen(lage: dict, halbbreite: float = tb.HALBBREITE) -> dict:
         st = EINGESCHRAENKT
     else:
         st, gr, fehlt = MOEGLICH, [f"{len(gut)} Klassen mit ≥ {GUT_FENSTER_KLASSE} Fenstern"], []
+    if st != NICHT:
+        gr.extend(sk.hinweise(m["stuetzkraft"], m["standard"]))
     ablaeufe.append(_ablauf("rq1_fenster", "Effektstärken je Kennzahl auf den Bohrungsfenstern", "RQ1 · H01, H02, H11",
                             "Phase 6 · D6.1 A, D6.2 A", "lernen: kennwerte (Cliff's delta, Bootstrap über Fenster)",
                             st, gr, fehlt))

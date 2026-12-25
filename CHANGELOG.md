@@ -2,6 +2,15 @@
 
 ## 0.6.0 – unreleased
 
+- **Thrust and FPI without the support force** (ML36, [docs/02 §15](docs/02_method_from_the_vault.md)): in a closed-face
+  shield most of the thrust can be support pressure × face area, so raw thrust and raw FPI also show the depth.
+  - the default feature is now `fpi_median[ohne_stuetzkraft]` = (F − p·A) / penetration wherever the package allows it;
+    the raw FPI stays selectable, with a hint. Results of packages with support pressure change;
+  - `lernen` (`kennwerte.stuetzkraft`), the command line and the widget *Kennzahlen je Klasse* report the share of the
+    support force and Cliff's δ per pair of classes raw against corrected, with the pairs whose sign turns round; a finding
+    that changes with 10 % more or less support force is marked as uncertain;
+  - A comes from TPI and SE_rot of the package; without support pressure, without one consistent area, or when the
+    support force exceeds the thrust, nothing is subtracted and the reason is named (also in the data situation).
 - **Example refreshed and pinned** ([docs/07](docs/07_example_drive.md)): the package comes from the present GroundTunnel
   (GT47b–GT50; the interpolation baseline 0.50 → 0.56, choice and predictions unchanged); a test compares every run with
   the pinned result. An inherited path with an unknown address scheme is a finding, as in GroundTunnel.
