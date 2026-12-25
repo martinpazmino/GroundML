@@ -323,7 +323,7 @@ function bandDiagramm(container, ringe, klassen, { groesse = "", wechselpunkte =
       ttZeile(r.band_flag === "ja" ? `außerhalb (${r.band_richtung})` : r.band_flag, "Band"),
       u ? ttZeile(`${u.zeichen} ${u.text}`, "Ursache", farbe(u.farbe)) : null,
       r.abweichung_grund ? el("div", { klasse: "leise", text: satz(r.abweichung_grund) }) : null,
-      r.band_normiert ? ttZeile(r.band_normiert, "normalisiert (F09)") : null]);
+      r.band_normiert ? ttZeile(r.band_normiert, "normalisiert") : null]);
   });
   treffer.addEventListener("pointerleave", () => { kreuz.setAttribute("visibility", "hidden"); tippWeg(); });
   s.append(treffer);

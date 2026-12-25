@@ -1,0 +1,261 @@
+{
+ "gewaehlt": "LDA (Schrumpfung)",
+ "bewertung": {
+  "Baseline: häufigste Klasse": [
+   0.3333,
+   0.0
+  ],
+  "LDA (Schrumpfung)": [
+   1.0,
+   1.0
+  ],
+  "Logistische Regression (L2)": [
+   0.9444,
+   0.8829
+  ],
+  "Random Forest": [
+   1.0,
+   1.0
+  ],
+  "Baseline: Längsschnitt ohne diese Bohrung": [
+   0.8611,
+   0.7593
+  ],
+  "Baseline: lineare Interpolation ohne diese Bohrung": [
+   0.5556,
+   0.4922
+  ],
+  "Längsschnitt wie gezeichnet (nicht unabhängig)": [
+   1.0,
+   1.0
+  ]
+ },
+ "vorhersage": {
+  "ringe": {
+   "Baenderton": 187,
+   "Geschiebemergel": 255,
+   "Sand": 458
+  },
+  "sha256": "58915d3da05f8400c02c007782648a4e70dbb2a537fa06969e401dd8857ccb81"
+ },
+ "anwendbar": 630,
+ "abdeckung": 1.0,
+ "band": {
+  "je_klasse": {
+   "maschine": 7,
+   "betrieb": 69,
+   "geologie_moeglich": 45,
+   "unerklaert_kurz": 26,
+   "nicht_pruefbar": 0
+  },
+  "gegen_soll": {
+   "alle": [
+    790,
+    119,
+    false
+   ],
+   "Baenderton": [
+    145,
+    9,
+    null
+   ],
+   "Geschiebemergel": [
+    223,
+    66,
+    false
+   ],
+   "Sand": [
+    422,
+    44,
+    false
+   ]
+  },
+  "laeufe": [
+   [
+    5,
+    7,
+    "betrieb"
+   ],
+   [
+    16,
+    16,
+    "betrieb"
+   ],
+   [
+    20,
+    20,
+    "betrieb"
+   ],
+   [
+    22,
+    23,
+    "betrieb"
+   ],
+   [
+    30,
+    30,
+    "betrieb"
+   ],
+   [
+    40,
+    40,
+    "betrieb"
+   ],
+   [
+    42,
+    65,
+    "betrieb"
+   ],
+   [
+    95,
+    96,
+    "unerklaert_kurz"
+   ],
+   [
+    109,
+    111,
+    "geologie_moeglich"
+   ],
+   [
+    116,
+    116,
+    "unerklaert_kurz"
+   ],
+   [
+    123,
+    126,
+    "geologie_moeglich"
+   ],
+   [
+    129,
+    132,
+    "geologie_moeglich"
+   ],
+   [
+    134,
+    135,
+    "unerklaert_kurz"
+   ],
+   [
+    138,
+    139,
+    "unerklaert_kurz"
+   ],
+   [
+    141,
+    141,
+    "unerklaert_kurz"
+   ],
+   [
+    156,
+    169,
+    "betrieb"
+   ],
+   [
+    330,
+    336,
+    "maschine"
+   ],
+   [
+    356,
+    356,
+    "unerklaert_kurz"
+   ],
+   [
+    358,
+    365,
+    "betrieb"
+   ],
+   [
+    477,
+    477,
+    "unerklaert_kurz"
+   ],
+   [
+    500,
+    500,
+    "unerklaert_kurz"
+   ],
+   [
+    515,
+    515,
+    "unerklaert_kurz"
+   ],
+   [
+    517,
+    522,
+    "geologie_moeglich"
+   ],
+   [
+    580,
+    586,
+    "betrieb"
+   ],
+   [
+    693,
+    693,
+    "unerklaert_kurz"
+   ],
+   [
+    732,
+    733,
+    "unerklaert_kurz"
+   ],
+   [
+    738,
+    739,
+    "unerklaert_kurz"
+   ],
+   [
+    743,
+    744,
+    "unerklaert_kurz"
+   ],
+   [
+    759,
+    764,
+    "betrieb"
+   ],
+   [
+    766,
+    766,
+    "unerklaert_kurz"
+   ],
+   [
+    788,
+    815,
+    "geologie_moeglich"
+   ],
+   [
+    820,
+    820,
+    "unerklaert_kurz"
+   ],
+   [
+    850,
+    850,
+    "betrieb"
+   ],
+   [
+    857,
+    858,
+    "unerklaert_kurz"
+   ],
+   [
+    861,
+    861,
+    "unerklaert_kurz"
+   ],
+   [
+    874,
+    874,
+    "unerklaert_kurz"
+   ],
+   [
+    897,
+    897,
+    "unerklaert_kurz"
+   ]
+  ]
+ }
+}

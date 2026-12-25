@@ -24,6 +24,14 @@ QUELLE = {
                              "da238f61eed5d1ce931da2d8a80ec232c78b336d3834e8749151301d4952fe85"),
         "ground-package-0.1.schema.json": ("schemas/ground-package-0.1.schema.json",
                                            "8737dc31385b8c25cdf1394fb2e9cdedcb81a16f580f2ebc8ad124ff67f43c2b"),
+        "ground-cards.json": ("dictionary/ground-cards.json",
+                              "09a7101c9c6504110d37a84294a601585368972487a9219fd50b5d1574812ce1"),
+    },
+    "seite": {                                                # Erklaerungen der Seite (ML34), in groundml/web
+        "karten.js": ("groundtunnel/web/karten.js",
+                      "1a2adc84e674bbb4f3adf7f62dbe927f4aff0b38c7bd54be68214e2475dd41ad"),
+        "karten.css": ("groundtunnel/web/karten.css",
+                       "9a04ecd297aa3df950d85e0d9d4e0901c74f796134d7975ac2e7b85df71ffa04"),
     },
 }
 ZUSAETZE = ("median", "iqr")

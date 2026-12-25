@@ -3,3 +3,5 @@
 beispiel/** -text
 # Woerterbuch und Paketschema sind mit sha256 festgehaltene Kopien aus GroundTunnel: immer mit LF auschecken
 groundml/daten/*.json text eol=lf
+groundml/web/karten.* text eol=lf
+groundml/daten/ground-cards.json text eol=lf

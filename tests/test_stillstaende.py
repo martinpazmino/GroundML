@@ -181,7 +181,7 @@ def test_ohne_ereignisdeckung_nahe_grenzen_nicht_pruefbar():
     assert a["vergleich"]["nahe"] == {"ringe": 0, "ringe_mit": None, "je_100_ringe": None, "minuten": None,
                                       "minuten_je_ring": None}
     assert a["vergleich"]["verhaeltnis"] is None and b["deckung_nahe"]["ereignis"] == 0
-    assert "Z5 Ereignisse: nicht prüfbar (keine Ereignisdeckung nahe Grenzen)" in b["hinweise"]
+    assert "Stillstände aus Ereignissen: nicht prüfbar (keine Ereignisdeckung nahe Grenzen)" in b["hinweise"]
     assert any("ereignis_dauer[maschine]: nicht prüfbar (keine Ereignisdeckung nahe Grenzen)" in z for z in st.text(b))
     # die Taetigkeiten bleiben pruefbar
     assert b["arten"]["taetigkeit_dauer[stillstand]"]["auswertung"] == "Test"

@@ -19,7 +19,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import __version__, PAKETORDNER
+from . import __version__, DATEN, PAKETORDNER
 from . import paket as pk
 from . import tabellen as tb
 from .arbeitsplatz import BEISPIEL, ArbeitsplatzFehler, Arbeitsplatz, standard_wurzel
@@ -103,6 +103,11 @@ def app_bauen(arbeit: Path | str | None = None, w: Woerterbuch | None = None) ->
                 "groundtunnel": os.environ.get("GROUNDML_GROUNDTUNNEL", "http://localhost:8600"),
                 "standard_merkmale": list(tb.STANDARD_MERKMALE),
                 "beispiel": {"kennung": BEISPIEL, "name": "Beispielvortrieb"}}
+
+    @app.get("/api/karten")
+    def karten() -> FileResponse:
+        """Erklaerungen und Glossar mit Quelle und Stand: die Kopie aus GroundTunnel, unveraendert (ML34)."""
+        return FileResponse(DATEN / "ground-cards.json", media_type="application/json")
 
     @app.get("/api/workflow.ows")
     def workflow() -> FileResponse:

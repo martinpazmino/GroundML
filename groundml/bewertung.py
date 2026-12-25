@@ -260,7 +260,7 @@ def bewerten(tab: Table, lerner: dict | None = None, *, gruppe: str = GRUPPE, ba
         ergebnisse.append(_baseline_ergebnis(INTERPOLATION, True, vorh, wahr, gruppen, reihen, klassen, bootstrap,
                                              seed, hinweise, _genannt(tab, INTERPOLATION_SPALTE)))
     else:
-        hinweise.append("ohne interpolation_einheit (GroundTunnel ab GT47): Baseline 'lineare Interpolation ohne "
+        hinweise.append("ohne interpolation_einheit (ältere Version von GroundTunnel): Baseline 'lineare Interpolation ohne "
                         "diese Bohrung' fehlt")
     if baseline in tab.domain:
         bvar = tab.domain[baseline]

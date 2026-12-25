@@ -46,4 +46,11 @@ on a real drive.
 ## Keeping it current
 
 When GroundTunnel's analysis or the example changes, GroundTunnel's `werkzeuge/beispiel_kette.py` writes the package
-here again; `tests/test_beispiel.py` checks it is valid and that the run puts each cause in its place.
+here again; `tests/test_beispiel.py` checks it is valid and that the run puts each cause in its place. GroundTunnel's
+`werkzeuge/kette_pruefen.py` names a stored package that is older than the code (refreshed 2026-12-24: the interpolation
+baseline takes its neighbours from all Bohrungen since GT47b, 0.50 → 0.56; choice, hurdle and predictions unchanged).
+
+**The result is pinned**: `tests/referenz_beispiel.json` holds the choice, the figures of every model, the predictions and
+the classes of the deviation check. A change of the page, a text or an export must leave it as it is. When a change of the
+method is wanted, it needs a decision in [05](05_decisions.md) first; then `python tests/test_beispiel.py` writes the file
+again.

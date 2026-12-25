@@ -39,6 +39,24 @@ stops with the reasons when no classification is possible; the page shows it in 
 When the chosen half-width allows no classification but another does, the analysis names it; a half-width other than
 ±5 m (D4.1) is a deviation to report.
 
+### Data level (ML35)
+
+The workflows say what can be computed. The level (`datenlage.datenstufe`) says how the delivery compares with the data
+requirements of the thesis, and what the next level needs:
+
+| Level | Needs, beyond the level below | From the package |
+|---|---|---|
+| 1 | station per ring; Längsschnitt or Bohrungen | yes |
+| 2 | torque, thrust, advance speed, speed or penetration and support pressure each in ≥ 90 % of the rings; sampling ≤ 10 s; ≥ 10 Bohrungen with a known offset of at most 25 m; the unit at every ring; shift logs or Advance Reports for ≥ 90 % | yes; sampling is an estimate |
+| 3 | raw data at 1 s; density and flow of the slurry circuit; reports on interventions, tools and the face | no: *open*, so the level never exceeds 2 |
+
+- **The thresholds are proposals** of the requirements, not confirmed by the supervisors; the page says so.
+- **Sampling** is estimated from begin, end and number of records per ring. A pause makes the estimate larger, never smaller, so the
+  lower tenth of the rings counts.
+- The requirements describe level 1 as one value per ring. A drive between that and 10 s (the example: about 150 s) misses
+  level 2 and stands at level 1.
+- The level changes no workflow, no recommendation and no result.
+
 ## 1 The reference is the borehole window
 
 - A Bohrung is the only **observation** of the ground; between Bohrungen the Längsschnitt is an interpolation, a

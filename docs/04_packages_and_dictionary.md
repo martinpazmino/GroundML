@@ -62,6 +62,8 @@ kontext, qualitaet). GroundML reads a byte-identical copy:
 | File | Version | sha256 |
 |---|---|---|
 | `groundml/daten/ground-dict.json` | 0.11.0 | `da238f61eed5d1ce931da2d8a80ec232c78b336d3834e8749151301d4952fe85` |
+| `groundml/daten/ground-cards.json` | 0.1 | `09a7101c9c6504110d37a84294a601585368972487a9219fd50b5d1574812ce1` |
+| `groundml/web/karten.js`, `karten.css` | – | in `QUELLE["seite"]` ([`woerterbuch.py`](../groundml/woerterbuch.py)) |
 | `groundml/daten/ground-package-0.1.schema.json` | 0.1 | `8737dc31385b8c25cdf1394fb2e9cdedcb81a16f580f2ebc8ad124ff67f43c2b` |
 
 `tests/test_kern.py` checks the hashes, and against GroundTunnel's files when that repository lies next to this one.

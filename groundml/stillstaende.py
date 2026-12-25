@@ -159,18 +159,18 @@ def auswerten(ringtab: pd.DataFrame, *, fenster: int = FENSTER,
               empfindlichkeit: int = FENSTER_EMPFINDLICHKEIT) -> tuple[dict, dict]:
     """Z5 fuer die Ringtabelle. Gibt den Bericht und Spalten je Ring (in der Reihenfolge der Eingabe) zurueck."""
     spalten_arten = arten(ringtab)
-    regeln = {"nahe": f"Abstand < {fenster} Ringe zum Wechsel der Einheit des Längsschnitts (D9.3 A), "
-                      f"Empfindlichkeit < {empfindlichkeit} Ringe (D9.3 B)",
+    regeln = {"nahe": f"Abstand < {fenster} Ringe zum Wechsel der Einheit des Längsschnitts, "
+                      f"Empfindlichkeit < {empfindlichkeit} Ringe",
               "test": f"zyklische Verschiebung entlang der Trasse ab {dl.MIN_EREIGNISSE_TEST} Ringen mit Stillstand "
-                      "einer Art (D9.2 A), sonst Fälle beschreiben (D9.2 C)",
+                      "einer Art, sonst Fälle beschreiben",
               "nicht_berichtet": ("Ringe ohne Schichtbericht und ohne Advance Report (Tätigkeiten, "
                                   "Stillstand der Maschine), Ringe außerhalb jedes Berichtszeitraums der Ereignisse "
                                   "(ereignis_deckung) oder ohne Wert zählen nicht, nie als 0"),
               "nicht_pruefbar": ("kein berichteter Ring nahe einem Übergang: nicht prüfbar, kein Test und keine "
-                                 "Werte nahe (ML28)")}
+                                 "Werte nahe")}
     if not spalten_arten:
         return {"profil": PROFIL, "arten": {}, "regeln": regeln,
-                "hinweis": "keine Stillstände je Ring in der Ringtabelle (GroundTunnel GT40)"}, {}
+                "hinweis": "keine Stillstände je Ring in der Ringtabelle (ältere Version von GroundTunnel oder keine Berichte)"}, {}
     if EINHEIT not in ringtab.columns:
         return {"profil": PROFIL, "arten": {}, "regeln": regeln,
                 "hinweis": "die Ringtabelle hat keine Einheit des Längsschnitts (ortsbrust_einheit)"}, {}
@@ -221,7 +221,7 @@ def auswerten(ringtab: pd.DataFrame, *, fenster: int = FENSTER,
             a["test_empfindlichkeit"] = permutationstest(minuten, ok, nahe[empfindlichkeit])
         else:
             a["auswertung"] = "beschreibend"
-            a["grund"] = (f"{mit} Ringe mit Stillstand (Test ab {dl.MIN_EREIGNISSE_TEST}, D9.2 C)" if wechsel
+            a["grund"] = (f"{mit} Ringe mit Stillstand (Test ab {dl.MIN_EREIGNISSE_TEST})" if wechsel
                           else "keine Übergänge")
         bericht["arten"][spalte] = a
         for i in np.flatnonzero(minuten > 0):
@@ -236,17 +236,17 @@ def auswerten(ringtab: pd.DataFrame, *, fenster: int = FENSTER,
                                    "eine vorher festgelegte Hauptart erkundend")
     ereignis_arten = [s for s in bericht["arten"] if s.startswith("ereignis_dauer")]
     if ereignis_arten and all(bericht["arten"][s]["auswertung"] == NICHT_PRUEFBAR for s in ereignis_arten):
-        bericht["hinweise"].append("Z5 Ereignisse: nicht prüfbar (keine Ereignisdeckung nahe Grenzen)")
+        bericht["hinweise"].append("Stillstände aus Ereignissen: nicht prüfbar (keine Ereignisdeckung nahe Grenzen)")
     andere = [s for s in bericht["arten"] if s not in ereignis_arten]
     if andere and all(bericht["arten"][s]["auswertung"] == NICHT_PRUEFBAR for s in andere):
-        bericht["hinweise"].append("Z5 Tätigkeiten und Stillstand der Maschine: nicht prüfbar (keine Berichtsdeckung "
+        bericht["hinweise"].append("Stillstände aus Berichten: nicht prüfbar (keine Berichtsdeckung "
                                    "nahe Grenzen)")
     faelle.sort(key=lambda f: (f["station"] if np.isfinite(f["station"]) else np.inf, f["art"]))
     bericht["faelle_gesamt"] = len(faelle)
     bericht["faelle"] = faelle[:MAX_FAELLE]
     if len(faelle) > MAX_FAELLE:
         bericht["hinweise"].append(f"{len(faelle)} Fälle, die ersten {MAX_FAELLE} im Bericht")
-    bericht["vorbehalt"] = ("geplant und ungeplant trennt die Ringtabelle nicht (D9.1): jede Art für sich lesen, "
+    bericht["vorbehalt"] = ("geplant und ungeplant trennt die Ringtabelle nicht: jede Art für sich lesen, "
                             "Wartung ist meist geplant; ein Bericht über mehrere Ringe zählt in jedem dieser Ringe")
     # Spalten je Ring zurueck in der Reihenfolge der Eingabe
     zurueck = pd.Series(abstand, index=r.index).reindex(ringtab.index).to_numpy()

@@ -52,6 +52,11 @@ then its result; pressed in a widget with a result it stays there.
 Directly below stand the **Vorbehalte** (`einordnung` and `hinweise` of the report, complete), then the prediction per ring
 and the band over the same stations. A question is marked `!` as soon as the report has a reservation about it.
 
+**No internal identifiers** (ML34): decisions, hypotheses, formula pages and research questions stand in code and docs, not in
+the texts of the page nor in the hints, reasons and evidence of the report. The one exception is *Bezug zum Vorgehensplan
+der Arbeit* in the Datenlage, folded away, which maps each workflow to the thesis plan. `tests/test_karten.py` and
+`tests/test_beispiel.py` check it.
+
 **Names and numbers**: Kennzahlen carry the name of the Data Dictionary, the column of the CSV stands beside it or in the
 tooltip; numbers have a decimal comma as in GroundModel and GroundTunnel. Sentences of the core (written with a point for
 console and report) are shown with a comma; report, package and CSV do not change.
@@ -61,7 +66,7 @@ console and report) are shown with a comma; report, package and CSV do not chang
 | Widget | Controls | Main area |
 |---|---|---|
 | Ground-Paket | packages in the workspace, *ZIP öffnen …*, *Beispielvortrieb laden*, *Entfernen*; window ±2/±5/±10 m; leave out unreviewed Bohrungen | project, chain, dictionary, CRS, Themen; every Bohrungsfenster with station, offset, valid rings, observed unit, unit of the Längsschnitt, review state from GroundModel and **Referenz** or the reason of its exclusion |
-| Datenlage (first step, ML23/ML25) | window ±2/±5/±10 m and the proposal of the data situation; what ✓/~/✗ mean | **1 · Was ankommt**: rings with machine data, valid Bohrungsfenster and classes per window width, allowed features, Themen with rows, soil per ring, position columns, exclusions, set values, face shares, evidence (shift logs, events by class), downtime and its coverage by shift logs and Advance Reports, support-pressure band. **2 · Was möglich ist**: every workflow of `analyse` as possible, limited or not possible with reasons and what is missing; *Weiter: Merkmale* only when learning is possible. Opened first whenever a package arrives |
+| Datenlage (first step, ML23/ML25) | window ±2/±5/±10 m and the proposal of the data situation; what ✓/~/✗ mean | **1 · Was ankommt**: rings with machine data, valid Bohrungsfenster and classes per window width, allowed features, Themen with rows, soil per ring, position columns, exclusions, set values, face shares, evidence (shift logs, events by class), downtime and its coverage by shift logs and Advance Reports, support-pressure band. **2 · Was möglich ist**: every workflow of `analyse` as possible, limited or not possible with reasons and what is missing; *Weiter: Merkmale* only when learning is possible. **3 · Was für bessere Daten fehlt**: the data level 0–3 and what is missing or open for the next one, with *nötig* and *hier*; what is met is folded, with the note that the thresholds are a proposal (ML35). Opened first whenever a package arrives |
 | Merkmale | *Standard (5 Kennzahlen)*, *Alle zulässigen* | like *Select Columns*: the allowed features (role antwort/sollwert, numeric, in the Thema) with their Größe and unit, and every other column with the reason it is never a feature (Schlüssel, Klasse, Rolle, not in the dictionary or the Thema) |
 | LDA, Logistische Regression, Random Forest | in the workflow or not | the fixed settings and why they are fixed (docs/02 §5) |
 | Ground-Bewertung | bootstrap 200/500/1000 | forest plot of balanced accuracy with 95 % intervals over Bohrungen and the hurdle; table with macro-F1, κ, Brier, hurdle, choice; hints |
@@ -84,6 +89,18 @@ and every number of a chart also in a table of the same widget. The causes of a 
 checked as a set against the surface (machine violet ■, operation magenta ◆), the status colour *warning* for
 "consistent with geology" always with ⚑ and its text, neutral grey for the short and the not checkable (○); a colour
 never stands alone.
+
+### 2a Explanations
+
+A widget lists its cards under *Erklärungen*, a Kennzahl in a table has a **?**, and the menu opens *Erklärungen und
+Begriffe* with all cards, the glossary and a search (ML34). A card says what a value or step means, how it is computed,
+where to be careful, and what it rests on: work, page and the **state of the source** (page confirmed by a person, page
+not confirmed, only the abstract read, own choice). File, fields and states: GroundTunnel `docs/03_data_dictionary.md` §6. The
+file belongs to GroundTunnel; change it there and copy it with `web/karten.js` and `web/karten.css`
+([04 §3](04_packages_and_dictionary.md)).
+
+`KARTEN_ZU` in `widgets.js` names the cards of a widget. A widget without one stands in `OHNE_KARTE`, so a missing explanation is
+visible: today Datentabelle, Kennzahlen je Klasse, the three learners, Zusammensetzung, Robustheit and GroundTwin-Paket.
 
 ## 3 Runs
 
@@ -111,6 +128,7 @@ The **Beispielvortrieb** ([07](07_example_drive.md)) is the one example of the f
 | `GET /` | the page; every `/static/` file with `?v=<hash of its content>` (ML26), page and scripts with `Cache-Control: no-cache` |
 | `GET /gesund` | health, without password |
 | `GET /api/info` | version, dictionary, addresses of GroundModel and GroundTunnel (`GROUNDML_GROUNDMODEL`, `GROUNDML_GROUNDTUNNEL`), source code, the example drive |
+| `GET /api/karten` | explanation cards and glossary with their sources, the unchanged copy from GroundTunnel (§2a) |
 | `GET /api/workflow.ows` | the example workflow for Orange |
 | `GET /api/pakete` | packages in the workspace, newest first |
 | `POST /api/paket` | a package as ZIP (field `datei`) |

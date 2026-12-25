@@ -33,7 +33,7 @@ def test_grenze_baut_den_ausschluss_wie_groundtunnel(fenster):
 
 def test_ohne_spalte_von_gt47_keine_studie(fenster):
     b = vs.studie(fenster.drop(columns=["ausschluss_ohne_versatz"]))
-    assert b["moeglich"] is False and "GT47" in b["grund"]
+    assert b["moeglich"] is False and "ältere Version von GroundTunnel" in b["grund"]
     with pytest.raises(ValueError):
         vs.mit_grenze(fenster.drop(columns=["ausschluss_ohne_versatz"]), 25.0)
 
@@ -98,7 +98,7 @@ def test_haltung_nahe_den_uebergaengen(p00_paket):
 
 def test_haltung_ohne_spalten():
     b = ht.auswerten(pd.DataFrame({"ring": [1, 2], "ortsbrust_einheit": ["a", "b"]}))
-    assert b["moeglich"] is False and "GT47" in b["grund"]
+    assert b["moeglich"] is False and "in GroundTunnel fehlen die Angaben zum Stützdruck" in b["grund"]
 
 
 def test_permutation_ohne_wirkung_ist_nicht_signifikant():

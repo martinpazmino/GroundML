@@ -13,6 +13,8 @@ Die Schwellen kommen aus dem Vault oder aus GroundML selbst und stehen hier fest
 - Das Erwartungsband einer Klasse braucht ≥ 5 Ringe an ≥ 2 Bohrungen (band.MIN_RINGE, band.MIN_BOHRUNGEN).
 - Wechselpunkte (PELT) brauchen ≥ 4 Abschnitte zu je 5 Ringen (kennwerte).
 - Ein Test der Haeufung von Ereignissen braucht etwa 10 Ereignisse einer Art, sonst beschreibend (D9.2).
+- Die Datenstufe 0–3 (ML35) folgt der Datenanforderung der Arbeit (Vault: BA – Data Requirements, §7). Dort sind es
+  Vorschlaege, noch nicht bestaetigt; die Stufe aendert keinen Ablauf und kein Ergebnis.
 """
 from __future__ import annotations
 
@@ -31,6 +33,10 @@ GUT_FENSTER = 10
 MIN_RINGE_PELT = 20
 MIN_EREIGNISSE_TEST = 10
 STILLSTAND = ("taetigkeit_dauer", "ereignis_dauer", "maschinenbericht_stillstand")
+KERNKANAELE = (("schneidraddrehmoment",), ("vorschubkraft",), ("vortriebsgeschwindigkeit",),
+               ("schneidraddrehzahl", "penetration"), ("stuetzdruck",))      # je Gruppe reicht einer
+MIN_ANTEIL_KANAL, MAX_ABTASTUNG_S = 0.9, 10.0
+MIN_BOHRUNGEN_STUFE, MAX_VERSATZ_M = 10, 25.0
 DECKUNG = ("schichtbericht_deckung", "maschinenbericht_deckung")   # Schichtbericht oder Advance Report (GT42)
 EREIGNIS_DECKUNG = "ereignis_deckung"           # Berichtszeitraum der Ereignisse (GT46, ML28)
 
@@ -127,7 +133,81 @@ def analysieren(paket, w: Woerterbuch | None = None) -> dict:
                                        for k, v in z5.get("deckung", {}).items()},
                       "z5_arten": z5["arten"],
                       "stuetzdruck_band": bool(ringe is not None and "stuetzdruck_band_ausserhalb" in ringe)}
+    lage["stufe"] = datenstufe(lage, ringe, fenster)
     return lage
+
+
+def _prozent(x: float) -> str:
+    """Ganze Prozent, abgerundet: 89,6 % darf nicht als 90 % neben „nein“ stehen."""
+    return f"{int(x * 100 + 1e-9)} %"
+
+
+def _abtastung(ringe: pd.DataFrame) -> float | None:
+    """Sekunden zwischen zwei Datensaetzen, geschaetzt aus Beginn, Ende und Zahl der Datensaetze je Ring. Eine Pause im
+    Ring macht den Wert groesser, nie kleiner: deshalb das untere Zehntel der Ringe."""
+    if not {"vortrieb_beginn", "vortrieb_ende", "datensaetze_vortrieb"} <= set(ringe.columns):
+        return None
+    n = pd.to_numeric(ringe["datensaetze_vortrieb"], errors="coerce")
+    dauer = (pd.to_datetime(ringe["vortrieb_ende"]) - pd.to_datetime(ringe["vortrieb_beginn"])).dt.total_seconds()
+    s = (dauer / (n - 1))[(n > 1) & (dauer > 0)].dropna()
+    return None if s.empty else round(float(s.quantile(0.1)), 1)
+
+
+def datenstufe(lage: dict, ringe: pd.DataFrame | None, fenster: pd.DataFrame | None) -> dict:
+    """Welche Datenstufe das Paket erreicht und was fuer die naechste fehlt (ML35). ``erfuellt`` ist None, wo das Paket
+    nichts darueber sagt: Stufe 3 bestaetigt GroundML deshalb nie."""
+    r, z = lage["ringe"], []
+
+    def zeile(stufe, was, noetig, hier, erfuellt):
+        z.append({"stufe": stufe, "was": was, "noetig": noetig, "hier": hier,
+                  "erfuellt": None if erfuellt is None else bool(erfuellt)})
+
+    boden, bohr = bool(r.get("boden_je_ring")), any(f["bohrungen"] for f in lage["fenster"].values())
+    zeile(1, "Station je Ring", "alle Ringe", "vorhanden" if r.get("station") else "fehlt", r.get("station"))
+    zeile(1, "Baugrundmodell", "Längsschnitt oder Bohrungen",
+          " und ".join(t for t, da in (("Längsschnitt", boden), ("Bohrungen", bohr)) if da) or "fehlt", boden or bohr)
+
+    anteile = {}
+    for gruppe in KERNKANAELE:
+        da = [pd.to_numeric(ringe[f"{k}_median"], errors="coerce").notna().mean() for k in gruppe
+              if ringe is not None and len(ringe) and f"{k}_median" in ringe]
+        anteile[gruppe[0]] = float(max(da, default=0.0))
+    wenig = min(anteile.values())
+    zeile(2, "Drehmoment, Vorschubkraft, Vortriebsgeschwindigkeit, Drehzahl oder Penetration, Stützdruck",
+          f"je in ≥ {_prozent(MIN_ANTEIL_KANAL)} der Ringe",
+          f"kleinster Anteil {_prozent(wenig)}" if wenig else "mindestens ein Kanal fehlt", wenig >= MIN_ANTEIL_KANAL)
+    s = _abtastung(ringe) if ringe is not None else None
+    zeile(2, "Abtastung der Maschinendaten", f"≤ {MAX_ABTASTUNG_S:g} s",
+          "nicht zu bestimmen" if s is None else f"etwa {s:.0f} s", None if s is None else s <= MAX_ABTASTUNG_S * 1.05)
+    nahe = 0
+    if fenster is not None and {"versatz", tb.GRUPPE} <= set(fenster.columns):
+        v = pd.to_numeric(fenster["versatz"], errors="coerce")
+        bekannt = fenster["versatz_bekannt"].eq("ja") if "versatz_bekannt" in fenster else v.notna()
+        nahe = int(fenster.loc[bekannt & (v.abs() <= MAX_VERSATZ_M), tb.GRUPPE].nunique())
+    zeile(2, "Bohrungen mit bekanntem Versatz", f"mindestens {MIN_BOHRUNGEN_STUFE}, höchstens {MAX_VERSATZ_M:g} m neben der Achse",
+          str(nahe), nahe >= MIN_BOHRUNGEN_STUFE)
+    zeile(2, "Längsschnitt mit Schichtgrenzen", "ganzer Vortrieb",
+          f"Boden an {sum(r.get('boden_je_ring', {}).values())} von {r['anzahl']} Ringen",
+          r["anzahl"] and sum(r.get("boden_je_ring", {}).values()) == r["anzahl"])
+    d = lage["belege"]["bericht_deckung"]
+    zeile(2, "Protokoll der Tätigkeiten und Stillstände", f"≥ {_prozent(MIN_ANTEIL_KANAL)} des Vortriebs",
+          "keine Berichte" if d is None else f"{_prozent(d)} der Ringe", d is not None and d >= MIN_ANTEIL_KANAL)
+
+    zeile(3, "Rohdaten der Maschine", "1 s", "nicht zu bestimmen" if s is None else f"etwa {s:.0f} s",
+          None if s is None or s <= 1.05 else False)
+    zeile(3, "Dichte und Durchfluss im Suspensionskreislauf (Flüssigkeitsschild)", "≥ 80 % der Ringe",
+          "steht nicht im Paket", None)
+    zeile(3, "Berichte über Einstiege, Werkzeuge und die Ortsbrust", "ganzer Vortrieb", "stehen nicht im Paket", None)
+    stufe = 0
+    while stufe < 3 and all(x["erfuellt"] for x in z if x["stufe"] == stufe + 1):
+        stufe += 1
+    return {"stufe": stufe, "bedeutung": STUFEN[stufe], "kriterien": z}
+
+
+STUFEN = {0: "nicht brauchbar: ohne Station oder ohne Baugrundmodell",
+          1: "beschreibender Vergleich je Zone; für mehr reichen Auflösung, Umfang oder Berichte nicht",
+          2: "Vergleich, Vorhersage und Abweichungsprüfung vollständig; Stillstände beschreibend",
+          3: "alle Auswertungen"}
 
 
 def bericht_deckung(ringe: pd.DataFrame) -> pd.Series:
@@ -172,7 +252,7 @@ def empfehlen(lage: dict, halbbreite: float = tb.HALBBREITE) -> dict:
             hinweise.append(f"mit ±{halbbreite:g} m geht keine Klassifikation; mit ±{vorschlag:g} m schon "
                             f"({besser['gueltig']} gültige Fenster)" + (
                                 "" if vorschlag == tb.HALBBREITE else
-                                f" – Abweichung von D4.1 (±{tb.HALBBREITE:g} m), im Bericht nennen"))
+                                f" – Abweichung vom Hauptfenster (±{tb.HALBBREITE:g} m), im Bericht nennen"))
     r, m, b = lage["ringe"], lage["merkmale"], lage["belege"]
     klassen = f["klassen"]
     ablaeufe = []
@@ -206,7 +286,7 @@ def empfehlen(lage: dict, halbbreite: float = tb.HALBBREITE) -> dict:
         fehlt = ["Ringtabelle mit Boden je Ring (Längsschnitt) und ≥ 20 Ringen mit Maschinendaten"]
     elif not r.get("abstand_grenze"):
         st, gr, fehlt = EINGESCHRAENKT, ["ohne Abstand zur Schichtgrenze: Wechselpunkte nicht mit den "
-                                         "prognostizierten Grenzen vergleichbar (H04)"], ["abstand_grenze in der Ringtabelle"]
+                                         "prognostizierten Grenzen vergleichbar"], ["abstand_grenze in der Ringtabelle"]
     else:
         st, gr, fehlt = MOEGLICH, [f"{r['mit_maschinendaten']} Ringe, {zonen} Einheiten"], []
     ablaeufe.append(_ablauf("rq1_zonen", "Beschreibung je Zone und Wechselpunkte entlang der Trasse",
@@ -225,7 +305,7 @@ def empfehlen(lage: dict, halbbreite: float = tb.HALBBREITE) -> dict:
         if nur_eine:
             gr.append(f"an nur einer Bohrung: {', '.join(nur_eine)} – im leave-one-borehole-out nie richtig vorhersagbar")
         if f["gueltig"] < GUT_FENSTER:
-            gr.append(f"unter {GUT_FENSTER} Fenstern: nur einfache Modelle (M1, M2) deuten")
+            gr.append(f"unter {GUT_FENSTER} Fenstern: nur einfache Modelle (LDA, logistische Regression) deuten")
         st = EINGESCHRAENKT if (nur_eine or f["gueltig"] < GUT_FENSTER) else MOEGLICH
     if not m["standard"] and m["zulaessig"]:
         gr.append("keine der normierten Kennzahlen (TPI, FPI, SE, Penetration) im Paket")
@@ -236,10 +316,10 @@ def empfehlen(lage: dict, halbbreite: float = tb.HALBBREITE) -> dict:
 
     # Unsicherer Teil: Vorhersage je Ring und Uebereinstimmung nach Abstand (Phase 8, Schritte 1–2)
     if rq2 == NICHT:
-        st, gr, fehlt = NICHT, ["braucht ein Modell aus RQ2"], ["siehe RQ2"]
+        st, gr, fehlt = NICHT, ["braucht ein Modell aus der Klassifikation"], ["siehe Klassifikation"]
     elif not r.get("abstand_bohrung") or not r.get("boden_je_ring"):
         st, gr = EINGESCHRAENKT, ["Vorhersage je Ring geht; ohne Abstand zur Bohrung oder Boden je Ring keine "
-                                  "Kurve der Übereinstimmung (H12)"]
+                                  "Kurve der Übereinstimmung"]
         fehlt = ["abstand_bohrung und ortsbrust_einheit in der Ringtabelle"]
     else:
         st, gr, fehlt = rq2, [f"{r['anzahl'] - r.get('in_fenstern', 0)} Ringe außerhalb der Fenster"], []
@@ -251,7 +331,7 @@ def empfehlen(lage: dict, halbbreite: float = tb.HALBBREITE) -> dict:
     band_klassen = [k for k, v in klassen.items() if v["bohrungen"] >= bd.MIN_BOHRUNGEN]
     belege = b["schichtberichte"] > 0 or b["ereignisse"] > 0
     if rq2 == NICHT:
-        st, gr, fehlt = NICHT, ["GroundML rechnet das Band nur in einem Lauf mit Klassifikation (RQ2)"], ["siehe RQ2"]
+        st, gr, fehlt = NICHT, ["GroundML rechnet das Band nur in einem Lauf mit Klassifikation"], ["siehe Klassifikation"]
     elif not band_klassen:
         st, gr = NICHT, [f"keine Klasse an ≥ {bd.MIN_BOHRUNGEN} Bohrungen: kein Band"]
         fehlt = ["Bohrungsfenster derselben Klasse an mindestens zwei Bohrungen"]
@@ -282,15 +362,15 @@ def empfehlen(lage: dict, halbbreite: float = tb.HALBBREITE) -> dict:
     if len(m["ortsbrust_anteile"]) >= 2 and rq2 != NICHT:
         st, gr, fehlt = MOEGLICH, [f"{len(m['ortsbrust_anteile'])} Schichten mit Anteil an der Ortsbrust"], []
     else:
-        st, gr = NICHT, ["braucht Anteile je Schicht in den Fenstern und ein Modell aus RQ2"]
-        fehlt = ["ortsbrust_anteil[...] im Bohrungsfenster"] if len(m["ortsbrust_anteile"]) < 2 else ["siehe RQ2"]
+        st, gr = NICHT, ["braucht Anteile je Schicht in den Fenstern und ein Modell aus der Klassifikation"]
+        fehlt = ["ortsbrust_anteil[...] im Bohrungsfenster"] if len(m["ortsbrust_anteile"]) < 2 else ["siehe Klassifikation"]
     ablaeufe.append(_ablauf("zusammensetzung", "Anteile der Schichten an der Ortsbrust (gemischte Ortsbrust)",
                             "RQ2", "Phase 7 · D7.1 B", "lernen: zusammensetzung", st, gr, fehlt))
 
     # Z5: Stillstaende an Uebergaengen (Phase 9) – gerechnet in lernen: stillstaende (ML24)
     if not b["stillstand_spalten"]:
         st, gr = NICHT, ["keine Stillstände je Ring in der Ringtabelle"]
-        fehlt = ["Advance Reports der Maschine (GT42), Schichtberichte oder klassifizierte Ereignisse in GroundTunnel"]
+        fehlt = ["Advance Reports der Maschine, Schichtberichte oder klassifizierte Ereignisse in GroundTunnel"]
     else:
         n = b["ringe_mit_stillstand"]
         gr = [f"{n} Ringe mit Stillstand"]
@@ -312,7 +392,7 @@ def empfehlen(lage: dict, halbbreite: float = tb.HALBBREITE) -> dict:
         if andere and not any(a["pruefbar"] for a in andere):
             gr.append("Tätigkeiten und Stillstand der Maschine: nicht prüfbar (keine Berichtsdeckung nahe Grenzen)")
         gr.append("Permutationstest möglich" if n >= MIN_EREIGNISSE_TEST else
-                  f"unter {MIN_EREIGNISSE_TEST} Ringen mit Stillstand: Fälle beschreiben (D9.2 C)")
+                  f"unter {MIN_EREIGNISSE_TEST} Ringen mit Stillstand: Fälle beschreiben")
         st = MOEGLICH if n >= MIN_EREIGNISSE_TEST else EINGESCHRAENKT
         if arten and not any(a["pruefbar"] for a in arten.values()):
             st = NICHT                                   # ML28: nichts nahe einer Grenze berichtet
@@ -346,6 +426,10 @@ def text(bericht: dict) -> str:
     b = bericht["belege"]
     z.append(f"  Belege: {b['schichtberichte']} Schichtberichte, {b['ereignisse']} Ereignisse; Sollwerte: "
              f"{', '.join(bericht['merkmale']['sollwerte']) or 'keine'}")
+    st = bericht["stufe"]
+    offen = [x["was"] for x in st["kriterien"] if x["stufe"] == st["stufe"] + 1 and not x["erfuellt"]]
+    z.append(f"  Datenstufe {st['stufe']} von 3 ({st['bedeutung']})" + (f"; für Stufe {st['stufe'] + 1} fehlt oder ist "
+             f"offen: {'; '.join(offen)}" if offen else ""))
     z.append(f"Empfohlene Abläufe (Referenz ±{e['halbbreite']:g} m):")
     for a in e["ablaeufe"]:
         z.append(f"  {ZEICHEN[a['status']]} {a['name']} [{a['frage']}] – {'; '.join(a['gruende'])}")
